@@ -1,19 +1,8 @@
-# ---------------------------------------------------------------------------
-# CD — builds, scans and publishes both images to GHCR on every merge to main.
-#
-# Trade-off, stated openly: the image is pushed BEFORE the Trivy scan runs.
-# That keeps the workflow simple and keeps build caching effective, but it
-# means a vulnerable image exists in the registry briefly. The job still fails,
-# so a deployment pipeline gated on this workflow will not proceed.
-# If you need "never publish a vulnerable image", build with `load: true`,
-# scan the local tag, then push in a second step.
-# ---------------------------------------------------------------------------
 name: CD
 
 on:
   push:
     branches: [main]
-    # Documentation changes should not rebuild or republish images.
     paths-ignore:
       - 'docs/**'
       - 'book/**'
@@ -65,7 +54,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # GHCR paths must be lowercase; the GitHub owner may not be.
       - name: Resolve image name
         id: image
         run: |
@@ -82,7 +70,6 @@ jobs:
             type=sha,format=short,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
 
-      # The web image bakes the API origin into its rewrites at build time.
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -91,13 +78,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # only the web image consumes this; passing it to the API image would
-          # just produce an "unused build arg" warning
+
           build-args: ${{ matrix.name == 'web' && 'API_ORIGIN=http://api:8080' || '' }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-      # 1) Visibility: list everything, never fail here.
       - name: Scan image (report all findings)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -108,16 +93,7 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
-      # 2) Gate: blocks only on CRITICAL with an available fix.
-      #
-      #    ADVISORY while the dependency backlog is being cleared: the step runs,
-      #    reports, and is marked failed in the UI, but does not block publishing.
-      #    Current backlog: 3 CRITICAL (api) + 1 CRITICAL (web). Removed as soon as
-      #    the upstream fixes are resolvable — notably Tomcat 10.1.58, which the
-      #    advisory DB lists but Maven Central does not yet carry.
-      #
-      #    Flip this to a hard gate (`continue-on-error: false`) once the backlog
-      #    reaches zero.
+    
       - name: Gate on CRITICAL vulnerabilities
         continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
@@ -126,7 +102,6 @@ jobs:
           format: table
           exit-code: '1'
           ignore-unfixed: true
-          # documented, dated suppressions only — see the file for the reasons
           trivyignores: .trivyignore
           vuln-type: os,library
           severity: CRITICAL
