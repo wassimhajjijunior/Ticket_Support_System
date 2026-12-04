@@ -8,6 +8,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 
+import { ReportsPanel } from "@/components/reports/ReportsPanel";
 import {
   Button,
   Card,
@@ -18,6 +19,8 @@ import {
 } from "@/components/ui/kit";
 import { getApiErrorMessage, updateUser } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
+
+import { SlaPolicySection } from "./SlaPolicySection";
 
 interface ProfileValues {
   username: string;
@@ -168,11 +171,13 @@ export function SettingsView() {
     }
   };
 
+  const canSeeReports = user.role === "ADMIN" || user.role === "AGENT";
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <SectionHeader
         title="Settings"
-        description="Update the details your team sees across Relay."
+        description="Update your details, and — for admins — the service promise."
       />
 
       <Card className="max-w-2xl p-5 sm:p-6">
@@ -286,6 +291,10 @@ export function SettingsView() {
           </div>
         </form>
       </Card>
+
+      {user.role === "ADMIN" ? <SlaPolicySection /> : null}
+
+      {canSeeReports ? <ReportsPanel /> : null}
     </div>
   );
 }

@@ -28,6 +28,11 @@ public class Comment {
 	@JoinColumn(name = "user_id", nullable = false)
 	private User author;
 
+	@Builder.Default
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 16)
+	private CommentVisibility visibility = CommentVisibility.PUBLIC;
+
 	@Column(name = "timestamp")
 	private LocalDateTime createdAt;
 
@@ -35,6 +40,9 @@ public class Comment {
 	public void prePersist() {
 		if (createdAt == null) {
 			createdAt = LocalDateTime.now();
+		}
+		if (visibility == null) {
+			visibility = CommentVisibility.PUBLIC;
 		}
 	}
 }

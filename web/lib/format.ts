@@ -63,6 +63,66 @@ export function relativeTime(value: string | Date): string {
   return shortDate(date);
 }
 
+/** Compact duration for SLA targets and averages: "45 min", "6 h 20 min", "5 d". */
+export function formatMinutes(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  if (!Number.isFinite(value) || value <= 0) return "—";
+
+  const minutes = Math.round(value);
+  if (minutes < 60) return `${minutes} min`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const rest = minutes % 60;
+    return rest >= 5 ? `${hours} h ${rest} min` : `${hours} h`;
+  }
+
+  const days = Math.floor(hours / 24);
+  const restHours = hours % 24;
+  return restHours >= 1 ? `${days} d ${restHours} h` : `${days} d`;
+}
+
+/** Time between two timestamps, rendered as a compact duration. */
+export function formatElapsed(
+  start: string | Date,
+  end: string | Date
+): string {
+  const from = parseDate(start).getTime();
+  const to = parseDate(end).getTime();
+  if (Number.isNaN(from) || Number.isNaN(to) || to < from) return "—";
+  return formatMinutes((to - from) / 60000);
+}
+
+/** Relative countdown for a due date: "due in 42 min", "overdue by 2 h". */
+export function dueIn(value: string | null | undefined): string {
+  if (!value) return "No target";
+  const date = parseDate(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  const diffMs = date.getTime() - Date.now();
+  const minutes = Math.round(Math.abs(diffMs) / 60000);
+  if (minutes < 1) return diffMs >= 0 ? "due now" : "overdue";
+
+  const amount = formatMinutes(minutes);
+  return diffMs >= 0 ? `due in ${amount}` : `overdue by ${amount}`;
+}
+
+/** Stable local day key used to group timelines. */
+export function dayKey(value: string | Date): string {
+  const date = parseDate(value);
+  if (Number.isNaN(date.getTime())) return "unknown";
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+export function timeOfDay(value: string | Date): string {
+  const date = parseDate(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";

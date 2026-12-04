@@ -11,7 +11,7 @@ public interface TicketServiceInt {
     TicketDetailDto getTicketById(Long id);
     List<TicketDetailDto> getAllTickets();
     TicketDetailDto updateTicket(Long id ,FormTicketDto updatedTicket);
-	void deleteTicket(Long id);
+	void deleteTicket(Long id, boolean hard);
 	List<TicketDetailDto> getMyTickets();
 	void assignTo(Ticket newticket);
 }

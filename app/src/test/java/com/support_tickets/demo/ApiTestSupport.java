@@ -86,6 +86,42 @@ abstract class ApiTestSupport {
 		return login(registerThroughApi());
 	}
 
+	protected String tokenForRole(Role role) throws Exception {
+		String username = unique(role.name().toLowerCase());
+		createUserEntity(username, role);
+		return login(username);
+	}
+
+	protected void setPolicy(String adminToken, String priority, int firstResponseMinutes,
+			int resolutionMinutes) throws Exception {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("firstResponseMinutes", firstResponseMinutes);
+		body.put("resolutionMinutes", resolutionMinutes);
+
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+						.put("/sla/policies/" + priority)
+						.header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
+						.contentType(JSON)
+						.content(objectMapper.writeValueAsString(body)))
+				.andExpect(status().isOk());
+	}
+
+	protected MvcResult createTicketWithPriority(String token, String title, String priority,
+			Long projectId) throws Exception {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("title", title);
+		body.put("description", "integration test ticket");
+		body.put("priority", priority);
+		body.put("projectId", projectId);
+
+		return mockMvc.perform(post("/ticket/create")
+						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.contentType(JSON)
+						.content(objectMapper.writeValueAsString(body)))
+				.andExpect(status().isCreated())
+				.andReturn();
+	}
+
 	protected Project createProjectEntity() {
 		return projectRepository.save(Project.builder().name(unique("project")).build());
 	}

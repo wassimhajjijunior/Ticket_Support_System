@@ -18,37 +18,77 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
 	@Override
 	@EntityGraph(attributePaths = { "project", "createdBy", "assignedTo" })
-	List<Ticket> findAll();
-
-	@Override
-	@EntityGraph(attributePaths = { "project", "createdBy", "assignedTo" })
 	Optional<Ticket> findById(Long id);
 
 	@EntityGraph(attributePaths = { "project", "createdBy", "assignedTo" })
-	List<Ticket> findAllByCreatedBy(User createdBy);
+	List<Ticket> findAllByArchivedFalse();
 
 	@EntityGraph(attributePaths = { "project", "createdBy", "assignedTo" })
-	List<Ticket> findAllByCreatedByOrAssignedTo(User createdBy, User assignedTo);
+	@Query("select t from Ticket t where t.archived = false "
+			+ "and (t.createdBy = :user or t.assignedTo = :user)")
+	List<Ticket> findActiveForUser(@Param("user") User user);
+
+	@EntityGraph(attributePaths = { "project", "createdBy", "assignedTo" })
+	@Query("select t from Ticket t where t.archived = false and t.assignedTo = :user "
+			+ "order by t.resolutionDueAt asc nulls last, t.id asc")
+	List<Ticket> findQueueFor(@Param("user") User user);
 
 	long countByAssignedTo(User assignedTo);
 
-	@Query("select count(t) from Ticket t where t.assignedTo is null")
+	long countByArchivedFalse();
+
+	@Query("select count(t) from Ticket t where t.archived = false and t.assignedTo is null")
 	long countUnassigned();
 
-	@Query("select t.status, count(t) from Ticket t group by t.status")
+	@Query("select t.status, count(t) from Ticket t where t.archived = false group by t.status")
 	List<Object[]> countGroupByStatus();
 
-	@Query("select t.priority, count(t) from Ticket t group by t.priority")
+	@Query("select t.priority, count(t) from Ticket t where t.archived = false group by t.priority")
 	List<Object[]> countGroupByPriority();
 
-	@Query("select count(t) from Ticket t where t.assignedTo = :user "
+	@Query("select count(t) from Ticket t where t.archived = false and t.assignedTo = :user "
 			+ "and t.status <> com.support_tickets.demo.entity.Status.FINISHED")
 	long countOpenForUser(@Param("user") User user);
 
-	@Query("select count(t) from Ticket t where t.createdAt >= :start and t.createdAt < :end")
+	@Query("select count(t) from Ticket t where t.archived = false "
+			+ "and t.createdAt >= :start and t.createdAt < :end")
 	long countCreatedBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
-	@Query("select count(t) from Ticket t where t.status = com.support_tickets.demo.entity.Status.FINISHED "
+	@Query("select count(t) from Ticket t where t.archived = false "
+			+ "and t.status = com.support_tickets.demo.entity.Status.FINISHED "
 			+ "and t.updatedAt >= :start and t.updatedAt < :end")
 	long countClosedBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+	@Query("select t.assignedTo.id, count(t) from Ticket t where t.archived = false "
+			+ "and t.assignedTo is not null "
+			+ "and t.status <> com.support_tickets.demo.entity.Status.FINISHED "
+			+ "group by t.assignedTo.id")
+	List<Object[]> countOpenPerAgent();
+
+	@Query("select count(t) from Ticket t where t.archived = false "
+			+ "and t.status <> com.support_tickets.demo.entity.Status.FINISHED "
+			+ "and t.createdAt >= :start and t.createdAt < :end")
+	long countOpenBacklogBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+	@Query("select t.priority, count(t) from Ticket t where t.archived = false "
+			+ "and t.resolutionDueAt is not null group by t.priority")
+	List<Object[]> countResolutionTargetsByPriority();
+
+	@Query("select t.priority, count(t) from Ticket t where t.archived = false "
+			+ "and t.resolutionDueAt is not null and t.resolvedAt is not null "
+			+ "and t.resolvedAt <= t.resolutionDueAt group by t.priority")
+	List<Object[]> countResolutionMetByPriority();
+
+	@Query("select t.priority, count(t) from Ticket t where t.archived = false "
+			+ "and t.resolutionDueAt is not null and t.resolvedAt is null "
+			+ "and t.resolutionDueAt >= :now group by t.priority")
+	List<Object[]> countResolutionOpenOnTimeByPriority(@Param("now") LocalDateTime now);
+
+	@Query("select t.createdAt, t.firstRespondedAt from Ticket t where t.archived = false "
+			+ "and t.firstRespondedAt is not null")
+	List<Object[]> firstResponsePairs();
+
+	@Query("select t.createdAt, t.resolvedAt from Ticket t where t.archived = false "
+			+ "and t.resolvedAt is not null")
+	List<Object[]> resolutionPairs();
 }

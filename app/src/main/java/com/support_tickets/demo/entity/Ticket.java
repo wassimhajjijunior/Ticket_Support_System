@@ -56,6 +56,17 @@ public class Ticket {
 	private LocalDateTime createdAt;
 	private LocalDateTime updatedAt;
 
+	private LocalDateTime firstResponseDueAt;
+	private LocalDateTime resolutionDueAt;
+	private LocalDateTime firstRespondedAt;
+	private LocalDateTime resolvedAt;
+
+	@Builder.Default
+	private int reopenedCount = 0;
+
+	@Builder.Default
+	private boolean archived = false;
+
 	@PrePersist
     public void prePersist() {
         if (status == null) {

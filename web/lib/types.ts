@@ -1,6 +1,16 @@
 export type TicketStatus = "PENDING" | "OPEN" | "EXECUTED" | "FINISHED";
 export type TicketPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 export type Role = "ADMIN" | "AGENT" | "USER";
+export type SlaState = "ON_TRACK" | "AT_RISK" | "BREACHED" | "MET";
+export type CommentVisibility = "PUBLIC" | "INTERNAL";
+export type TicketEventType =
+  | "CREATED"
+  | "STATUS_CHANGED"
+  | "ASSIGNED"
+  | "COMMENT_ADDED"
+  | "REOPENED"
+  | "FEEDBACK_ADDED"
+  | (string & {});
 
 export interface UserDto {
   id: number;
@@ -9,6 +19,11 @@ export interface UserDto {
   role: Role;
   phone?: string | null;
   profileImagePath?: string | null;
+}
+
+export interface VisibilitySummaryDto {
+  publicComments: number;
+  internalNotes: number;
 }
 
 export interface TicketDto {
@@ -26,6 +41,16 @@ export interface TicketDto {
   commentCount: number;
   createdAt: string;
   updatedAt: string;
+  firstResponseDueAt?: string | null;
+  resolutionDueAt?: string | null;
+  firstRespondedAt?: string | null;
+  resolvedAt?: string | null;
+  slaState?: SlaState | null;
+  firstResponseSlaState?: SlaState | null;
+  reopenedCount?: number;
+  archived?: boolean;
+  rating?: number | null;
+  visibilitySummary?: VisibilitySummaryDto | null;
 }
 
 export interface ProjectDto {
@@ -39,6 +64,59 @@ export interface CommentDto {
   content: string;
   authorId: number;
   authorName: string;
+  createdAt: string;
+  visibility?: CommentVisibility;
+  authorRole?: Role;
+}
+
+export interface TicketEventDto {
+  id: number;
+  ticketId: number;
+  eventType: TicketEventType;
+  actorId?: number | null;
+  actorName?: string | null;
+  fromValue?: string | null;
+  toValue?: string | null;
+  metadata?: string | null;
+  createdAt: string;
+}
+
+export interface SlaPolicyDto {
+  id: number;
+  priority: TicketPriority;
+  firstResponseMinutes: number;
+  resolutionMinutes: number;
+  updatedAt?: string | null;
+}
+
+export interface AgentLoadDto {
+  agentId: number;
+  name: string;
+  open: number;
+}
+
+export interface BacklogBucketDto {
+  bucket: string;
+  count: number;
+}
+
+export interface ReportsDto {
+  slaCompliance: Partial<Record<TicketPriority, number>>;
+  avgFirstResponseMinutes: number;
+  avgResolutionMinutes: number;
+  openPerAgent: AgentLoadDto[];
+  backlogAgeing: BacklogBucketDto[];
+  csatAverage: number;
+  csatResponses: number;
+}
+
+export interface TicketFeedbackDto {
+  id: number;
+  ticketId: number;
+  rating: number;
+  comment?: string | null;
+  createdById: number;
+  createdByName: string;
   createdAt: string;
 }
 
@@ -88,6 +166,25 @@ export interface RegisterPayload {
   phone: string;
 }
 
+export interface CreateCommentPayload {
+  content: string;
+  visibility?: CommentVisibility;
+}
+
+export interface FeedbackPayload {
+  rating: number;
+  comment?: string;
+}
+
+export interface ReopenTicketPayload {
+  reason?: string;
+}
+
+export interface SlaPolicyUpdatePayload {
+  firstResponseMinutes: number;
+  resolutionMinutes: number;
+}
+
 export interface ApiErrorBody {
   timestamp?: string;
   status?: number;
@@ -122,4 +219,11 @@ export const PRIORITY_LABEL: Record<TicketPriority, string> = {
   MEDIUM: "Medium",
   HIGH: "High",
   URGENT: "Urgent",
+};
+
+export const SLA_STATE_LABEL: Record<SlaState, string> = {
+  ON_TRACK: "On track",
+  AT_RISK: "At risk",
+  BREACHED: "Breached",
+  MET: "Met",
 };

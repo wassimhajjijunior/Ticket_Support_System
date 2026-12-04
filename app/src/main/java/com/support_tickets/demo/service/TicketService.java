@@ -2,29 +2,43 @@ package com.support_tickets.demo.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.support_tickets.demo.dto.DailyCountDto;
+import com.support_tickets.demo.dto.FeedbackCreateDto;
+import com.support_tickets.demo.dto.FeedbackDto;
 import com.support_tickets.demo.dto.FormTicketDto;
+import com.support_tickets.demo.dto.ReopenTicketDto;
 import com.support_tickets.demo.dto.StatsDto;
 import com.support_tickets.demo.dto.TicketDetailDto;
+import com.support_tickets.demo.dto.TicketEventDto;
 import com.support_tickets.demo.entity.Priority;
 import com.support_tickets.demo.entity.Project;
 import com.support_tickets.demo.entity.Role;
 import com.support_tickets.demo.entity.Status;
 import com.support_tickets.demo.entity.Ticket;
+import com.support_tickets.demo.entity.TicketEventType;
+import com.support_tickets.demo.entity.TicketFeedback;
 import com.support_tickets.demo.entity.User;
 import com.support_tickets.demo.exception.BadRequestException;
+import com.support_tickets.demo.exception.DuplicateResourceException;
 import com.support_tickets.demo.exception.EntityNotFoundException;
+import com.support_tickets.demo.mapper.TicketEventMapper;
 import com.support_tickets.demo.mapper.TicketFormMapper;
 import com.support_tickets.demo.mapper.TicketMapper;
 import com.support_tickets.demo.repository.ProjectRepository;
+import com.support_tickets.demo.repository.TicketEventRepository;
+import com.support_tickets.demo.repository.TicketFeedbackRepository;
 import com.support_tickets.demo.repository.TicketRepository;
 import com.support_tickets.demo.repository.UserRepository;
 import com.support_tickets.demo.security.SecurityUtil;
@@ -44,6 +58,11 @@ public class TicketService implements TicketServiceInt {
 	private final TicketMapper ticketMapper;
 	private final UserRepository userRepository;
 	private final ProjectRepository projectRepository;
+	private final SlaService slaService;
+	private final TicketEventService ticketEventService;
+	private final TicketEventMapper ticketEventMapper;
+	private final TicketEventRepository ticketEventRepository;
+	private final TicketFeedbackRepository ticketFeedbackRepository;
 
 	@Override
 	@Transactional
@@ -51,30 +70,47 @@ public class TicketService implements TicketServiceInt {
 		User currentUser = securityUtil.getCurrentUser();
 
 		Ticket ticket = ticketFormMapper.toEntity(formdto, currentUser);
+		ticket.setCreatedAt(LocalDateTime.now());
+		slaService.applyPolicy(ticket, Priority.from(ticket.getPriority()));
 		ticket.setAssignedTo(selectLeastBusyAgent());
 
 		Ticket savedTicket = ticketRepository.saveAndFlush(ticket);
-		return ticketMapper.toDto(savedTicket);
+		ticketEventService.record(savedTicket, TicketEventType.CREATED, currentUser, null,
+				savedTicket.getStatus().name(), null);
+		if (savedTicket.getAssignedTo() != null) {
+			ticketEventService.record(savedTicket, TicketEventType.ASSIGNED, currentUser, null,
+					savedTicket.getAssignedTo().getUsername(), null);
+		}
+		return ticketMapper.toDto(savedTicket, null);
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public List<TicketDetailDto> getAllTickets() {
-		return ticketMapper.toDtoList(ticketRepository.findAll());
+		List<Ticket> tickets = ticketRepository.findAllByArchivedFalse();
+		return ticketMapper.toDtoList(tickets, ratingsFor(tickets));
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public List<TicketDetailDto> getMyTickets() {
 		User currentUser = securityUtil.getCurrentUser();
-		return ticketMapper.toDtoList(
-				ticketRepository.findAllByCreatedByOrAssignedTo(currentUser, currentUser));
+		List<Ticket> tickets = ticketRepository.findActiveForUser(currentUser);
+		return ticketMapper.toDtoList(tickets, ratingsFor(tickets));
+	}
+
+	@Transactional(readOnly = true)
+	public List<TicketDetailDto> getMyQueue() {
+		User currentUser = securityUtil.getCurrentUser();
+		List<Ticket> tickets = ticketRepository.findQueueFor(currentUser);
+		return ticketMapper.toDtoList(tickets, ratingsFor(tickets));
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public TicketDetailDto getTicketById(Long id) {
-		return ticketMapper.toDto(findTicket(id));
+		Ticket ticket = findTicket(id);
+		return ticketMapper.toDto(ticket, ratingFor(id));
 	}
 
 	@Override
@@ -93,22 +129,38 @@ public class TicketService implements TicketServiceInt {
 		ticket.setProject(project);
 
 		Ticket savedTicket = ticketRepository.saveAndFlush(ticket);
-		return ticketMapper.toDto(savedTicket);
+		return ticketMapper.toDto(savedTicket, ratingFor(id));
 	}
 
 	@Transactional
 	public TicketDetailDto updateStatus(Long id, String rawStatus) {
 		Ticket ticket = findTicket(id);
-		ticket.setStatus(parseStatus(rawStatus));
+		User caller = securityUtil.getCurrentUser();
+		Status previous = ticket.getStatus();
+		Status next = parseStatus(rawStatus);
+
+		if (next == Status.FINISHED) {
+			if (ticket.getResolvedAt() == null) {
+				ticket.setResolvedAt(LocalDateTime.now());
+			}
+		} else {
+			ticket.setResolvedAt(null);
+		}
+		ticket.setStatus(next);
 
 		Ticket savedTicket = ticketRepository.saveAndFlush(ticket);
-		return ticketMapper.toDto(savedTicket);
+		if (previous != next) {
+			ticketEventService.record(savedTicket, TicketEventType.STATUS_CHANGED, caller,
+					previous != null ? previous.name() : null, next.name(), null);
+		}
+		return ticketMapper.toDto(savedTicket, ratingFor(id));
 	}
 
 	@Transactional
 	public TicketDetailDto assign(Long id, Long assigneeId) {
 		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		String previousAssignee = ticket.getAssignedTo() != null ? ticket.getAssignedTo().getUsername() : null;
 
 		if (assigneeId == null) {
 			ticket.setAssignedTo(null);
@@ -124,16 +176,129 @@ public class TicketService implements TicketServiceInt {
 		}
 
 		Ticket savedTicket = ticketRepository.saveAndFlush(ticket);
-		return ticketMapper.toDto(savedTicket);
+		String newAssignee = savedTicket.getAssignedTo() != null
+				? savedTicket.getAssignedTo().getUsername()
+				: null;
+		if (!Objects.equals(previousAssignee, newAssignee)) {
+			ticketEventService.record(savedTicket, TicketEventType.ASSIGNED, caller, previousAssignee,
+					newAssignee, null);
+		}
+		return ticketMapper.toDto(savedTicket, ratingFor(id));
+	}
+
+	@Transactional
+	public TicketDetailDto claim(Long id) {
+		Ticket ticket = findTicket(id);
+		User caller = securityUtil.getCurrentUser();
+
+		if (ticket.getAssignedTo() != null) {
+			if (!ticket.getAssignedTo().getId().equals(caller.getId())) {
+				throw new DuplicateResourceException(
+						"Ticket " + id + " is already assigned to " + ticket.getAssignedTo().getUsername());
+			}
+			return ticketMapper.toDto(ticket, ratingFor(id));
+		}
+
+		ticket.setAssignedTo(caller);
+		ticket.setAssignedBy(caller);
+		Ticket savedTicket = ticketRepository.saveAndFlush(ticket);
+		ticketEventService.record(savedTicket, TicketEventType.ASSIGNED, caller, null, caller.getUsername(), null);
+		return ticketMapper.toDto(savedTicket, ratingFor(id));
+	}
+
+	@Transactional
+	public TicketDetailDto reopen(Long id, ReopenTicketDto body) {
+		Ticket ticket = findTicket(id);
+		User caller = securityUtil.getCurrentUser();
+
+		boolean isOwner = ticket.getCreatedBy() != null
+				&& ticket.getCreatedBy().getId().equals(caller.getId());
+		boolean isStaff = caller.getRole() == Role.AGENT || caller.getRole() == Role.ADMIN;
+		if (!isOwner && !isStaff) {
+			throw new AccessDeniedException("Only the ticket creator or an agent/admin may reopen a ticket");
+		}
+		if (ticket.getStatus() != Status.FINISHED) {
+			throw new BadRequestException("Only FINISHED tickets can be reopened");
+		}
+
+		ticket.setStatus(Status.OPEN);
+		ticket.setResolvedAt(null);
+		ticket.setReopenedCount(ticket.getReopenedCount() + 1);
+		Ticket savedTicket = ticketRepository.saveAndFlush(ticket);
+
+		String reason = body != null && body.getReason() != null && !body.getReason().isBlank()
+				? body.getReason().trim()
+				: null;
+		ticketEventService.record(savedTicket, TicketEventType.REOPENED, caller,
+				Status.FINISHED.name(), Status.OPEN.name(), reason);
+		return ticketMapper.toDto(savedTicket, ratingFor(id));
+	}
+
+	@Transactional
+	public FeedbackDto addFeedback(Long id, FeedbackCreateDto dto) {
+		Ticket ticket = findTicket(id);
+		User caller = securityUtil.getCurrentUser();
+
+		if (ticket.getCreatedBy() == null || !ticket.getCreatedBy().getId().equals(caller.getId())) {
+			throw new AccessDeniedException("Only the ticket creator may rate the resolution");
+		}
+		if (ticket.getStatus() != Status.FINISHED) {
+			throw new BadRequestException("Feedback is only allowed on FINISHED tickets");
+		}
+		if (ticketFeedbackRepository.existsByTicketId(id)) {
+			throw new DuplicateResourceException("Feedback already submitted for ticket " + id);
+		}
+
+		TicketFeedback feedback = TicketFeedback.builder()
+				.ticket(ticket)
+				.rating(dto.getRating())
+				.comment(dto.getComment())
+				.createdBy(caller)
+				.build();
+		TicketFeedback saved = ticketFeedbackRepository.saveAndFlush(feedback);
+
+		ticketEventService.record(ticket, TicketEventType.FEEDBACK_ADDED, caller, null,
+				String.valueOf(saved.getRating()), "{\"rating\":" + saved.getRating() + "}");
+
+		return new FeedbackDto(
+				saved.getId(),
+				ticket.getId(),
+				saved.getRating(),
+				saved.getComment(),
+				caller.getId(),
+				caller.getUsername(),
+				saved.getCreatedAt());
+	}
+
+	@Transactional(readOnly = true)
+	public List<TicketEventDto> getEvents(Long id) {
+		if (!ticketRepository.existsById(id)) {
+			throw new EntityNotFoundException("Ticket " + id + " not found");
+		}
+		return ticketEventRepository.findByTicketIdOrderByCreatedAtAscIdAsc(id)
+				.stream()
+				.map(ticketEventMapper::toDto)
+				.toList();
 	}
 
 	@Override
 	@Transactional
-	public void deleteTicket(Long id) {
-		if (!ticketRepository.existsById(id)) {
-			throw new EntityNotFoundException("Ticket " + id + " not found");
+	public void deleteTicket(Long id, boolean hard) {
+		Ticket ticket = findTicket(id);
+
+		if (hard) {
+			User caller = securityUtil.getCurrentUser();
+			if (caller.getRole() != Role.ADMIN) {
+				throw new AccessDeniedException("Only an ADMIN may hard-delete a ticket");
+			}
+			ticketFeedbackRepository.deleteByTicketId(id);
+			ticketEventRepository.deleteByTicketId(id);
+			ticketRepository.delete(ticket);
+			return;
 		}
-		ticketRepository.deleteById(id);
+
+		ticket.setArchived(true);
+		ticketRepository.saveAndFlush(ticket);
 	}
 
 	@Override
@@ -167,7 +332,7 @@ public class TicketService implements TicketServiceInt {
 		}
 
 		LocalDate today = LocalDate.now();
-		List<DailyCountDto> last7Days = new java.util.ArrayList<>(7);
+		List<DailyCountDto> last7Days = new ArrayList<>(7);
 		for (int i = 6; i >= 0; i--) {
 			LocalDate day = today.minusDays(i);
 			LocalDateTime start = day.atStartOfDay();
@@ -178,7 +343,7 @@ public class TicketService implements TicketServiceInt {
 		}
 
 		return new StatsDto(
-				ticketRepository.count(),
+				ticketRepository.countByArchivedFalse(),
 				ticketRepository.countUnassigned(),
 				byStatus,
 				byPriority,
@@ -189,6 +354,22 @@ public class TicketService implements TicketServiceInt {
 	private Ticket findTicket(Long id) {
 		return ticketRepository.findById(id)
 				.orElseThrow(() -> new EntityNotFoundException("Ticket " + id + " not found"));
+	}
+
+	private Integer ratingFor(Long ticketId) {
+		return ticketFeedbackRepository.findRatingByTicketId(ticketId).orElse(null);
+	}
+
+	private Map<Long, Integer> ratingsFor(List<Ticket> tickets) {
+		if (tickets == null || tickets.isEmpty()) {
+			return Map.of();
+		}
+		List<Long> ids = tickets.stream().map(Ticket::getId).toList();
+		Map<Long, Integer> ratings = new HashMap<>();
+		for (Object[] row : ticketFeedbackRepository.findRatingsByTicketIds(ids)) {
+			ratings.put(((Number) row[0]).longValue(), (Integer) row[1]);
+		}
+		return ratings;
 	}
 
 	private Status parseStatus(String rawStatus) {

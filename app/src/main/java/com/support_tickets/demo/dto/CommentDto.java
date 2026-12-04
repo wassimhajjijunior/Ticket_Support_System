@@ -16,4 +16,6 @@ public class CommentDto {
 	private Long authorId;
 	private String authorName;
 	private LocalDateTime createdAt;
+	private String visibility;
+	private String authorRole;
 }

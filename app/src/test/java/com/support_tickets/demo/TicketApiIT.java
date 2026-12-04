@@ -153,7 +153,7 @@ class TicketApiIT extends ApiTestSupport {
 	}
 
 	@Test
-	void deleteReturns204ThenDetailsReturns404() throws Exception {
+	void deleteArchivesTicketAndHidesItFromLists() throws Exception {
 		String token = registerAndLogin();
 		Project project = createProjectEntity();
 		long id = createTicketId(token, "Delete me", project.getId());
@@ -164,12 +164,18 @@ class TicketApiIT extends ApiTestSupport {
 
 		mockMvc.perform(get("/ticket/TicketDetails/" + id)
 						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.status").value(404))
-				.andExpect(jsonPath("$.error").value("Not Found"))
-				.andExpect(jsonPath("$.message").value("Ticket " + id + " not found"))
-				.andExpect(jsonPath("$.path").value("/ticket/TicketDetails/" + id))
-				.andExpect(jsonPath("$.timestamp").exists());
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.archived").value(true));
+
+		mockMvc.perform(get("/ticket/allTickets")
+						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.id == " + id + ")]").isEmpty());
+
+		mockMvc.perform(get("/ticket/myTickets")
+						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.id == " + id + ")]").isEmpty());
 	}
 
 	@Test

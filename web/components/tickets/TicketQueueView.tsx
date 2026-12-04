@@ -51,6 +51,40 @@ import { CreateTicketModal } from "./CreateTicketModal";
 
 type StatusFilter = "ALL" | TicketStatus;
 type PriorityFilter = "ALL" | TicketPriority;
+type SlaFilter = "ALL" | "AT_RISK" | "BREACHED";
+type SortOption = "newest" | "due" | "priority";
+
+const SLA_OPTIONS = [
+  { value: "ALL" as const, label: "Any" },
+  { value: "AT_RISK" as const, label: "At risk" },
+  { value: "BREACHED" as const, label: "Breached" },
+];
+
+const SORT_OPTIONS: readonly { value: SortOption; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "due", label: "Due date" },
+  { value: "priority", label: "Priority" },
+];
+
+const PRIORITY_WEIGHT: Record<TicketPriority, number> = {
+  LOW: 1,
+  MEDIUM: 2,
+  HIGH: 3,
+  URGENT: 4,
+};
+
+function dueTime(ticket: TicketDto): number {
+  if (!ticket.resolutionDueAt) return Number.POSITIVE_INFINITY;
+  const time = parseDate(ticket.resolutionDueAt).getTime();
+  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+}
+
+function matchesSla(ticket: TicketDto, filter: SlaFilter): boolean {
+  if (filter === "ALL") return true;
+  return (
+    ticket.slaState === filter || ticket.firstResponseSlaState === filter
+  );
+}
 
 const STATUS_FILTER_ORDER: readonly TicketStatus[] = [
   "PENDING",
@@ -136,32 +170,52 @@ export function TicketQueueView() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [priorityFilter, setPriorityFilter] =
     useState<PriorityFilter>("ALL");
+  const [slaFilter, setSlaFilter] = useState<SlaFilter>("ALL");
+  const [sort, setSort] = useState<SortOption>("newest");
   const [createOpen, setCreateOpen] = useState(false);
 
-  const tickets = useMemo(
-    () =>
-      [...(data ?? [])].sort(
+  const tickets = useMemo(() => data ?? [], [data]);
+
+  const sortedTickets = useMemo(() => {
+    const list = [...tickets];
+    if (sort === "due") {
+      list.sort(
         (a, b) =>
-          parseDate(b.updatedAt).getTime() -
-          parseDate(a.updatedAt).getTime()
-      ),
-    [data]
-  );
+          dueTime(a) - dueTime(b) ||
+          parseDate(b.createdAt).getTime() - parseDate(a.createdAt).getTime()
+      );
+    } else if (sort === "priority") {
+      list.sort(
+        (a, b) =>
+          PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority] ||
+          dueTime(a) - dueTime(b)
+      );
+    } else {
+      list.sort(
+        (a, b) =>
+          parseDate(b.createdAt).getTime() - parseDate(a.createdAt).getTime()
+      );
+    }
+    return list;
+  }, [tickets, sort]);
 
   const query = search.trim().toLowerCase();
 
   const filtered = useMemo(
     () =>
-      tickets.filter((ticket) => {
+      sortedTickets.filter((ticket) => {
         const statusMatches =
           statusFilter === "ALL" || ticket.status === statusFilter;
         const priorityMatches =
           priorityFilter === "ALL" || ticket.priority === priorityFilter;
         return (
-          statusMatches && priorityMatches && matchesSearch(ticket, query)
+          statusMatches &&
+          priorityMatches &&
+          matchesSla(ticket, slaFilter) &&
+          matchesSearch(ticket, query)
         );
       }),
-    [tickets, statusFilter, priorityFilter, query]
+    [sortedTickets, statusFilter, priorityFilter, slaFilter, query]
   );
 
   const statusCounts = useMemo(() => {
@@ -184,13 +238,28 @@ export function TicketQueueView() {
     return counts;
   }, [tickets]);
 
+  const slaCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: tickets.length };
+    for (const option of SLA_OPTIONS) {
+      if (option.value === "ALL") continue;
+      counts[option.value] = tickets.filter((ticket) =>
+        matchesSla(ticket, option.value)
+      ).length;
+    }
+    return counts;
+  }, [tickets]);
+
   const hasFilters =
-    Boolean(query) || statusFilter !== "ALL" || priorityFilter !== "ALL";
+    Boolean(query) ||
+    statusFilter !== "ALL" ||
+    priorityFilter !== "ALL" ||
+    slaFilter !== "ALL";
 
   const clearFilters = () => {
     setSearch("");
     setStatusFilter("ALL");
     setPriorityFilter("ALL");
+    setSlaFilter("ALL");
   };
 
   const openTicket = (id: number) => {
@@ -298,6 +367,43 @@ export function TicketQueueView() {
                     }))}
                     className="max-w-full flex-wrap"
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
+                    SLA
+                  </span>
+                  <Segmented
+                    ariaLabel="Filter by SLA state"
+                    value={slaFilter}
+                    onChange={setSlaFilter}
+                    options={SLA_OPTIONS.map((option) => ({
+                      ...option,
+                      count: slaCounts[option.value] ?? 0,
+                    }))}
+                    className="max-w-full flex-wrap"
+                  />
+                  <div className="flex items-center gap-2 sm:ml-auto">
+                    <label
+                      htmlFor="queue-sort"
+                      className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint"
+                    >
+                      Sort
+                    </label>
+                    <select
+                      id="queue-sort"
+                      value={sort}
+                      onChange={(event) =>
+                        setSort(event.target.value as SortOption)
+                      }
+                      className="h-8 rounded-field border border-line bg-surface px-2.5 text-[12px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:border-brand focus:ring-4 focus:ring-brand/10"
+                    >
+                      {SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>

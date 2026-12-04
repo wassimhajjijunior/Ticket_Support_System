@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 
-import DashboardView from "@/components/dashboard/DashboardView";
+import { RoleLanding } from "@/components/landing/RoleLanding";
 
 export const metadata: Metadata = {
   title: "Dashboard",
 };
 
 export default function Page() {
-  return <DashboardView />;
+  return <RoleLanding />;
 }

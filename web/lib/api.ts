@@ -3,11 +3,19 @@ import api from "@/app/utils/api";
 import type {
   ApiErrorBody,
   CommentDto,
+  CommentVisibility,
   CreateTicketPayload,
+  FeedbackPayload,
   LoginResponse,
   ProjectDto,
   RegisterPayload,
+  ReportsDto,
+  ReopenTicketPayload,
+  SlaPolicyDto,
+  SlaPolicyUpdatePayload,
   TicketDto,
+  TicketEventDto,
+  TicketFeedbackDto,
   TicketStatsDto,
   UpdateTicketPayload,
   UpdateUserPayload,
@@ -67,8 +75,74 @@ export async function fetchProjects(): Promise<ProjectDto[]> {
   return Array.isArray(data) ? data : [];
 }
 
+export async function fetchMyTickets(): Promise<TicketDto[]> {
+  const { data } = await api.get<TicketDto[]>("/ticket/myTickets");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchMyQueue(): Promise<TicketDto[]> {
+  const { data } = await api.get<TicketDto[]>("/ticket/myQueue");
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchTicket(id: number): Promise<TicketDto> {
   const { data } = await api.get<TicketDto>(`/ticket/TicketDetails/${id}`);
+  return data;
+}
+
+export async function claimTicket(id: number): Promise<TicketDto> {
+  const { data } = await api.post<TicketDto>(`/ticket/${id}/claim`);
+  return data;
+}
+
+export async function reopenTicket(
+  id: number,
+  payload: ReopenTicketPayload = {}
+): Promise<TicketDto> {
+  const { data } = await api.post<TicketDto>(`/ticket/${id}/reopen`, payload);
+  return data;
+}
+
+export async function fetchTicketEvents(
+  id: number
+): Promise<TicketEventDto[]> {
+  const { data } = await api.get<TicketEventDto[]>(`/ticket/${id}/events`);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function submitFeedback(
+  id: number,
+  payload: FeedbackPayload
+): Promise<TicketFeedbackDto> {
+  const { data } = await api.post<TicketFeedbackDto>(
+    `/ticket/${id}/feedback`,
+    payload
+  );
+  return data;
+}
+
+export async function fetchReports(): Promise<ReportsDto> {
+  const { data } = await api.get<ReportsDto>("/ticket/reports");
+  return data;
+}
+
+export async function fetchSlaPolicies(): Promise<SlaPolicyDto[]> {
+  const { data } = await api.get<
+    SlaPolicyDto[] | { policies?: SlaPolicyDto[] }
+  >("/sla/policies");
+
+  if (Array.isArray(data)) return data;
+  return Array.isArray(data?.policies) ? data.policies : [];
+}
+
+export async function updateSlaPolicy(
+  priority: string,
+  payload: SlaPolicyUpdatePayload
+): Promise<SlaPolicyDto> {
+  const { data } = await api.put<SlaPolicyDto>(
+    `/sla/policies/${priority}`,
+    payload
+  );
   return data;
 }
 
@@ -121,10 +195,12 @@ export async function deleteTicket(id: number): Promise<void> {
 
 export async function addComment(
   ticketId: number,
-  content: string
+  content: string,
+  visibility: CommentVisibility = "PUBLIC"
 ): Promise<CommentDto> {
   const { data } = await api.post<CommentDto>(`/ticket/${ticketId}/comments`, {
     content,
+    visibility,
   });
   return data;
 }

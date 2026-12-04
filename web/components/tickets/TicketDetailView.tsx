@@ -2,17 +2,27 @@
 
 import Link from "next/link";
 import { notFound, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Eye,
   Loader2,
+  Lock,
   MessageSquare,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Trash2,
+  UserPlus,
 } from "lucide-react";
 
+import {
+  ActivityTimeline,
+  isInternalEvent,
+} from "@/components/tickets/ActivityTimeline";
+import { CsatControl } from "@/components/tickets/CsatControl";
+import { SlaPanel } from "@/components/sla/SlaPanel";
 import {
   Avatar,
   Button,
@@ -21,26 +31,33 @@ import {
   Modal,
   PriorityPill,
   SectionHeader,
+  Segmented,
   Skeleton,
   StatusPill,
 } from "@/components/ui/kit";
 import {
   addComment,
   assignTicket,
+  claimTicket,
   deleteTicket,
   fetchAgents,
   fetchComments,
   fetchTicket,
+  fetchTicketEvents,
   getApiErrorMessage,
   getApiErrorStatus,
+  reopenTicket,
   updateTicketStatus,
 } from "@/lib/api";
+import { useCurrentUser } from "@/lib/current-user";
 import { longDate, relativeTime } from "@/lib/format";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
   type CommentDto,
+  type CommentVisibility,
   type TicketDto,
+  type TicketEventDto,
   type TicketStatus,
   type UserDto,
 } from "@/lib/types";
@@ -53,9 +70,11 @@ interface DetailData {
   ticket: TicketDto;
   comments: CommentDto[];
   agents: UserDto[];
+  events: TicketEventDto[];
+  timelineError: string | null;
 }
 
-type BusyAction = "status" | "assign" | "delete" | null;
+type BusyAction = "status" | "assign" | "delete" | "claim" | "reopen" | null;
 
 function DetailSkeleton() {
   return (
@@ -105,10 +124,13 @@ function DetailError({
 
 export function TicketDetailView({ ticketId }: { ticketId: number }) {
   const router = useRouter();
+  const { user } = useCurrentUser();
 
   const [ticket, setTicket] = useState<TicketDto | null>(null);
   const [comments, setComments] = useState<CommentDto[]>([]);
   const [agents, setAgents] = useState<UserDto[]>([]);
+  const [events, setEvents] = useState<TicketEventDto[]>([]);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
 
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
@@ -118,20 +140,37 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [commentText, setCommentText] = useState("");
+  const [commentVisibility, setCommentVisibility] =
+    useState<CommentVisibility>("PUBLIC");
   const [commentError, setCommentError] = useState<string | null>(null);
   const [postingComment, setPostingComment] = useState(false);
 
   const load = useCallback(async (): Promise<DetailData> => {
     try {
-      const [nextTicket, nextComments, nextAgents] = await Promise.all([
-        fetchTicket(ticketId),
-        fetchComments(ticketId),
-        fetchAgents(),
-      ]);
+      const eventsTask = fetchTicketEvents(ticketId)
+        .then((list) => ({ events: list, error: null as string | null }))
+        .catch((reason: unknown) => ({
+          events: [] as TicketEventDto[],
+          error: getApiErrorMessage(
+            reason,
+            "We couldn’t load the activity trail."
+          ),
+        }));
+
+      const [nextTicket, nextComments, nextAgents, eventsResult] =
+        await Promise.all([
+          fetchTicket(ticketId),
+          fetchComments(ticketId),
+          fetchAgents(),
+          eventsTask,
+        ]);
+
       return {
         ticket: nextTicket,
         comments: nextComments,
         agents: nextAgents,
+        events: eventsResult.events,
+        timelineError: eventsResult.error,
       };
     } catch (reason: unknown) {
       if (getApiErrorStatus(reason) === 404) setMissing(true);
@@ -146,11 +185,51 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
     setTicket(data.ticket);
     setComments(data.comments);
     setAgents(data.agents);
+    setEvents(data.events);
+    setTimelineError(data.timelineError);
   }, [data]);
 
   const currentTicket = ticket ?? data?.ticket ?? null;
-  const currentComments = ticket ? comments : (data?.comments ?? []);
   const currentAgents = ticket ? agents : (data?.agents ?? []);
+  const currentEvents = ticket ? events : (data?.events ?? []);
+  const currentTimelineError = ticket
+    ? timelineError
+    : (data?.timelineError ?? timelineError);
+
+  const canInternal = user?.role === "AGENT" || user?.role === "ADMIN";
+
+  const visibleComments = useMemo(() => {
+    const source = ticket ? comments : (data?.comments ?? []);
+    return [...source]
+      .filter((comment) => canInternal || comment.visibility !== "INTERNAL")
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
+  }, [ticket, comments, data, canInternal]);
+
+  const commentLinks = useMemo(() => {
+    const links = new Map<number, number>();
+    const source = ticket ? events : (data?.events ?? []);
+    const commentEvents = [...source]
+      .filter(
+        (event) =>
+          event.eventType === "COMMENT_ADDED" &&
+          (canInternal || !isInternalEvent(event))
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
+
+    if (commentEvents.length !== visibleComments.length) return links;
+
+    commentEvents.forEach((event, index) => {
+      const comment = visibleComments[index];
+      if (comment) links.set(event.id, comment.id);
+    });
+    return links;
+  }, [ticket, events, data, visibleComments, canInternal]);
 
   if (missing) {
     notFound();
@@ -168,6 +247,13 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
     return <DetailSkeleton />;
   }
 
+  const isCreator = Boolean(user && user.id === currentTicket.createdById);
+  const showClaim = !currentTicket.assignedToId && canInternal;
+  const canReopen =
+    currentTicket.status === "FINISHED" && (canInternal || isCreator);
+  const showCsat = currentTicket.status === "FINISHED" && isCreator;
+  const isInternalDraft = canInternal && commentVisibility === "INTERNAL";
+
   const handleStatus = async (nextStatus: TicketStatus) => {
     if (nextStatus === currentTicket.status || busyAction) return;
     setBusyAction("status");
@@ -178,6 +264,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
         nextStatus
       );
       setTicket(updated);
+      refetch();
     } catch (reason: unknown) {
       setActionError(
         getApiErrorMessage(reason, "We couldn't update the status.")
@@ -196,9 +283,44 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
     try {
       const updated = await assignTicket(currentTicket.id, assigneeId);
       setTicket(updated);
+      refetch();
     } catch (reason: unknown) {
       setActionError(
         getApiErrorMessage(reason, "We couldn't assign the ticket.")
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleClaim = async () => {
+    if (busyAction) return;
+    setBusyAction("claim");
+    setActionError(null);
+    try {
+      const updated = await claimTicket(currentTicket.id);
+      setTicket(updated);
+      refetch();
+    } catch (reason: unknown) {
+      setActionError(
+        getApiErrorMessage(reason, "We couldn't claim this ticket.")
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleReopen = async () => {
+    if (busyAction) return;
+    setBusyAction("reopen");
+    setActionError(null);
+    try {
+      const updated = await reopenTicket(currentTicket.id, {});
+      setTicket(updated);
+      refetch();
+    } catch (reason: unknown) {
+      setActionError(
+        getApiErrorMessage(reason, "We couldn't reopen this ticket.")
       );
     } finally {
       setBusyAction(null);
@@ -233,7 +355,11 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
     setPostingComment(true);
     setCommentError(null);
     try {
-      const created = await addComment(currentTicket.id, content);
+      const created = await addComment(
+        currentTicket.id,
+        content,
+        canInternal ? commentVisibility : "PUBLIC"
+      );
       setComments((current) => [...current, created]);
       setTicket((current) =>
         current
@@ -241,6 +367,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
           : current
       );
       setCommentText("");
+      refetch();
     } catch (reason: unknown) {
       setCommentError(
         getApiErrorMessage(reason, "We couldn't post your comment.")
@@ -253,6 +380,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
   const handleUpdated = (updated: TicketDto) => {
     setTicket(updated);
     setEditOpen(false);
+    refetch();
   };
 
   return (
@@ -283,6 +411,45 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {showClaim ? (
+              <Button
+                size="sm"
+                onClick={() => void handleClaim()}
+                disabled={busyAction !== null}
+              >
+                {busyAction === "claim" ? (
+                  <>
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                    Claiming…
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="size-4" aria-hidden="true" />
+                    Claim
+                  </>
+                )}
+              </Button>
+            ) : null}
+            {canReopen ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleReopen()}
+                disabled={busyAction !== null}
+              >
+                {busyAction === "reopen" ? (
+                  <>
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                    Reopening…
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="size-4" aria-hidden="true" />
+                    Reopen
+                  </>
+                )}
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               size="sm"
@@ -365,6 +532,12 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
             {currentTicket.commentCount}{" "}
             {currentTicket.commentCount === 1 ? "comment" : "comments"}
           </span>
+          {currentTicket.visibilitySummary ? (
+            <span>
+              {currentTicket.visibilitySummary.publicComments} public ·{" "}
+              {currentTicket.visibilitySummary.internalNotes} internal
+            </span>
+          ) : null}
         </div>
 
         {actionError ? (
@@ -381,6 +554,8 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
         ) : null}
       </Card>
 
+      <SlaPanel ticket={currentTicket} />
+
       <Card className="p-5 sm:p-6">
         <SectionHeader title="Description" />
         <p className="mt-3 whitespace-pre-line break-words text-[13px] leading-relaxed text-body">
@@ -391,63 +566,150 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
       <Card className="overflow-hidden">
         <div className="border-b border-line px-5 py-4 sm:px-6">
           <SectionHeader
-            title="Comments"
+            title="Activity"
+            description="What happened on this ticket, oldest first."
+          />
+        </div>
+        <ActivityTimeline
+          events={currentEvents}
+          error={currentTimelineError}
+          loading={loading && !data}
+          onRetry={refetch}
+          showInternal={canInternal}
+          commentLinks={commentLinks}
+        />
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-line px-5 py-4 sm:px-6">
+          <SectionHeader
+            title="Conversation"
             description={
-              currentComments.length === 0
+              visibleComments.length === 0
                 ? "No replies yet. Start the thread."
-                : `${currentComments.length} ${
-                    currentComments.length === 1 ? "reply" : "replies"
+                : `${visibleComments.length} ${
+                    visibleComments.length === 1 ? "message" : "messages"
                   }, oldest first.`
             }
           />
         </div>
 
-        {currentComments.length === 0 ? (
+        {visibleComments.length === 0 ? (
           <EmptyState
             compact
             icon={MessageSquare}
             title="No comments yet"
-            description="Add the first note so the thread has context."
+            description="Add the first reply so the thread has context."
           />
         ) : (
           <ul className="divide-y divide-line/70">
-            {currentComments.map((comment) => (
-              <li
-                key={comment.id}
-                className="flex gap-3 px-5 py-4 sm:px-6"
-              >
-                <Avatar
-                  name={comment.authorName}
-                  size="sm"
-                  className="ring-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <p className="text-[12px] font-semibold text-ink">
-                      {comment.authorName}
-                    </p>
-                    <p className="text-[11px] text-faint">
-                      {relativeTime(comment.createdAt)}
-                    </p>
-                  </div>
-                  <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-body">
-                    {comment.content}
-                  </p>
-                </div>
-              </li>
-            ))}
+            {visibleComments.map((comment) => {
+              const internal = comment.visibility === "INTERNAL";
+              return (
+                <li
+                  key={comment.id}
+                  id={`comment-${comment.id}`}
+                  className={
+                    internal
+                      ? "scroll-mt-24 border-l-2 border-warning bg-warning-soft/50 px-5 py-4 sm:px-6"
+                      : "scroll-mt-24 flex gap-3 px-5 py-4 sm:px-6"
+                  }
+                >
+                  {internal ? (
+                    <div className="flex gap-3">
+                      <Avatar
+                        name={comment.authorName}
+                        size="sm"
+                        className="ring-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <p className="text-[12px] font-semibold text-ink">
+                            {comment.authorName}
+                          </p>
+                          <span className="inline-flex items-center gap-1 rounded-pill bg-warning-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-warning">
+                            <Lock className="size-2.5" aria-hidden="true" />
+                            Internal
+                          </span>
+                          <p className="text-[11px] text-faint">
+                            {relativeTime(comment.createdAt)}
+                          </p>
+                        </div>
+                        <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink-2">
+                          {comment.content}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <Avatar
+                        name={comment.authorName}
+                        size="sm"
+                        className="ring-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <p className="text-[12px] font-semibold text-ink">
+                            {comment.authorName}
+                          </p>
+                          {comment.authorRole ? (
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-faint">
+                              {comment.authorRole}
+                            </p>
+                          ) : null}
+                          <p className="text-[11px] text-faint">
+                            {relativeTime(comment.createdAt)}
+                          </p>
+                        </div>
+                        <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-body">
+                          {comment.content}
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
 
         <div className="border-t border-line px-5 py-4 sm:px-6">
           <form onSubmit={handleComment} noValidate>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {canInternal ? (
+                <Segmented
+                  ariaLabel="Comment visibility"
+                  value={commentVisibility}
+                  onChange={setCommentVisibility}
+                  options={[
+                    { value: "PUBLIC", label: "Public reply" },
+                    { value: "INTERNAL", label: "Internal note" },
+                  ]}
+                />
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-faint">
+                  <Eye className="size-3.5" aria-hidden="true" />
+                  Public reply
+                </span>
+              )}
+              <span className="text-[11px] text-faint">
+                {isInternalDraft
+                  ? "Only agents and admins can see this"
+                  : "Visible to the requester"}
+              </span>
+            </div>
+
             <label htmlFor="comment-content" className="sr-only">
-              Add a comment
+              {isInternalDraft ? "Write an internal note" : "Write a reply"}
             </label>
             <textarea
               id="comment-content"
               name="comment"
-              placeholder="Write a reply…"
+              placeholder={
+                isInternalDraft
+                  ? "Write a note for the team…"
+                  : "Write a reply…"
+              }
               value={commentText}
               onChange={(event) => {
                 setCommentText(event.target.value);
@@ -457,7 +719,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
               aria-describedby={
                 commentError ? "comment-content-error" : undefined
               }
-              className={textareaClass}
+              className={`mt-3 ${textareaClass}`}
             />
             {commentError ? (
               <p
@@ -479,14 +741,24 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
                     <Loader2 className="animate-spin" aria-hidden="true" />
                     Posting…
                   </>
+                ) : isInternalDraft ? (
+                  "Add internal note"
                 ) : (
-                  "Post comment"
+                  "Post reply"
                 )}
               </Button>
             </div>
           </form>
         </div>
       </Card>
+
+      {showCsat ? (
+        <CsatControl
+          ticketId={currentTicket.id}
+          initialRating={currentTicket.rating ?? null}
+          onConflict={refetch}
+        />
+      ) : null}
 
       {editOpen ? (
         <EditTicketModal
@@ -503,8 +775,8 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
           setDeleteOpen(next);
           if (!next) setDeleteError(null);
         }}
-        title={`Delete ticket #${currentTicket.id}?`}
-        description="This permanently removes the ticket and its comments. This can't be undone."
+        title={`Remove ticket #${currentTicket.id}?`}
+        description="This removes the ticket from the queue and hides it from lists. Its activity is kept for the audit trail."
         footer={
           <>
             <Button
@@ -524,21 +796,21 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
               {busyAction === "delete" ? (
                 <>
                   <Loader2 className="animate-spin" aria-hidden="true" />
-                  Deleting…
+                  Removing…
                 </>
               ) : (
-                "Delete ticket"
+                "Remove ticket"
               )}
             </Button>
           </>
         }
       >
         <p className="text-[13px] leading-relaxed text-body">
-          You&apos;re about to delete{" "}
+          You&apos;re about to remove{" "}
           <span className="font-semibold text-ink">
             {currentTicket.title}
-          </span>
-          . This action cannot be undone.
+          </span>{" "}
+          from the queue. The audit trail stays intact.
         </p>
         {deleteError ? (
           <div
