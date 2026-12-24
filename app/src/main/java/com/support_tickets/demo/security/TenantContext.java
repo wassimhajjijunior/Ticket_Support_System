@@ -1,32 +1,33 @@
 package com.support_tickets.demo.security;
 
 /**
- * Thread-local switch for "system" work that must see every workspace (login lookup,
- * sign-up, seeding). Package-private on purpose: the only way in is {@link SystemTenant},
- * which also guarantees a fresh Hibernate session so the switch actually takes effect.
+ * Thread-local tenant override for work that does not run as the logged-in user: system work
+ * that must see every workspace (login lookup, sign-up) or a job that acts as one workspace
+ * (the demo reset). Package-private on purpose: the only way in is {@link SystemTenant},
+ * which also guarantees a fresh Hibernate session so the override actually takes effect.
  */
 final class TenantContext {
 
-	private static final ThreadLocal<Boolean> SYSTEM = new ThreadLocal<>();
+	private static final ThreadLocal<Long> OVERRIDE = new ThreadLocal<>();
 
 	private TenantContext() {
 	}
 
-	static boolean isSystem() {
-		return Boolean.TRUE.equals(SYSTEM.get());
+	static Long override() {
+		return OVERRIDE.get();
 	}
 
-	static boolean enterSystem() {
-		boolean previous = isSystem();
-		SYSTEM.set(Boolean.TRUE);
+	static Long enter(Long tenantId) {
+		Long previous = OVERRIDE.get();
+		OVERRIDE.set(tenantId);
 		return previous;
 	}
 
-	static void restore(boolean previous) {
-		if (previous) {
-			SYSTEM.set(Boolean.TRUE);
+	static void restore(Long previous) {
+		if (previous == null) {
+			OVERRIDE.remove();
 		} else {
-			SYSTEM.remove();
+			OVERRIDE.set(previous);
 		}
 	}
 }

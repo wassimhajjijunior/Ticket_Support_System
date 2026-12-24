@@ -24,8 +24,9 @@ public class TenantResolver implements CurrentTenantIdentifierResolver<Long>, Hi
 
 	@Override
 	public Long resolveCurrentTenantIdentifier() {
-		if (TenantContext.isSystem()) {
-			return ROOT;
+		Long override = TenantContext.override();
+		if (override != null) {
+			return override;
 		}
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 		if (authentication != null && authentication.getPrincipal() instanceof AppUserPrincipal principal) {

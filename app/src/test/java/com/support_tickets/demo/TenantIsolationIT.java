@@ -1,6 +1,7 @@
 package com.support_tickets.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -162,6 +163,20 @@ class TenantIsolationIT extends ApiTestSupport {
 		assertThat(asSystem(() -> ticketRepository.findById(ticketA))).isPresent();
 		assertThat(ticketRepository.findById(ticketA)).isEmpty();
 		assertThat(ticketRepository.findAll()).isEmpty();
+	}
+
+	@Test
+	void jobScopedToOneWorkspaceCannotReachAnother() {
+		assertThat(systemTenant.callAs(orgA, () -> ticketRepository.findById(ticketA))).isPresent();
+		assertThat(systemTenant.callAs(orgB, () -> ticketRepository.findById(ticketA))).isEmpty();
+		assertThat(systemTenant.callAs(orgB, () -> ticketRepository.findAll())).isEmpty();
+
+		Project created = systemTenant.callAs(orgB, () -> projectRepository.save(
+				Project.builder().name(unique("job-project")).build()));
+		assertThat(created.getOrganizationId()).isEqualTo(orgB);
+
+		assertThatThrownBy(() -> systemTenant.callAs(0L, () -> null))
+				.isInstanceOf(IllegalArgumentException.class);
 	}
 
 	private Map<String, Object> ticketBody(String title, Long projectId) {
