@@ -7,19 +7,39 @@ Base URL: `http://localhost:8080`. All responses JSON. All protected routes need
 
 | Method | Path | Auth | Body | Response |
 |---|---|---|---|---|
-| POST | `/auth/register` | — | `{username,email,password,phone}` | `200` plain text |
+| POST | `/auth/signup-workspace` | — | `{companyName,username,email,password}` | `201 {token}` |
+| POST | `/auth/register` | — | `{username,email,password,phone,orgSlug}` | `200` plain text |
 | POST | `/auth/login` | — | `{username,password}` | `200 {token}` |
 
-Registration assigns `Role.USER`. Duplicate username/email → `409`.
+- `signup-workspace` creates a workspace (slug derived from `companyName`), its first `ADMIN`,
+  a project `General` and the 4 default SLA policies, and returns that admin's token.
+- `register` is the customer portal: it adds a `USER` to the workspace `orgSlug` (`404` if unknown).
+- Usernames and emails are unique **across all workspaces** (login is by username) → `409`.
+- Passwords: 8–255 chars (signup) → otherwise `400`.
+- `login`: after **5 failed attempts per username + client IP within 15 min** → `429` with a
+  `Retry-After` header (seconds), even when the password is correct. A successful login resets it.
+  Tunable with `LOGIN_MAX_FAILURES` / `LOGIN_WINDOW` (ISO-8601 duration).
+- The JWT carries `sub` (username), `org` (workspace id) and `role`.
+
+## Workspaces
+
+| Method | Path | Auth | Response |
+|---|---|---|---|
+| GET | `/org/current` | yes | `{id,name,slug,portalPath}` — `portalPath` = `/p/{slug}` |
+| GET | `/public/org/{slug}` | — | `{name,slug}` (`404` if unknown) |
+
+**Every resource below is scoped to the caller's workspace.** An id that belongs to another
+workspace behaves exactly like an id that does not exist (`404`), in paths and in request bodies
+(`projectId`, `assigneeId`).
 
 ## Users
 
 | Method | Path | Auth | Body | Response |
 |---|---|---|---|---|
 | GET | `/user/me` | yes | — | `UserDto` |
-| GET | `/user/all` | yes | — | `UserDto[]` |
+| GET | `/user/all` | AGENT/ADMIN | — | `UserDto[]` |
 | GET | `/user/agents` | yes | — | `UserDto[]` where role = AGENT |
-| GET | `/user/{username}` | yes | — | `UserDto` |
+| GET | `/user/{username}` | AGENT/ADMIN, or self | — | `UserDto` (otherwise `403`) |
 | PUT | `/user/{id}` | owner or ADMIN | `{username,email,phone}` | `UserDto` |
 | POST | `/user/admin/createUser` | **ADMIN only** | `{username,email,password,role,phone}` | `UserDto` |
 
@@ -59,16 +79,24 @@ Rules:
 }
 ```
 
+"Creator or staff" means the caller created the ticket or is AGENT/ADMIN. For anyone else the
+ticket **does not exist** (`404`), so ids cannot be probed. Staff-only routes answer `403` to a USER.
+
 | Method | Path | Auth | Body | Response |
 |---|---|---|---|---|
-| GET | `/ticket/allTickets` | yes | — | `TicketDto[]` |
+| GET | `/ticket/allTickets` | AGENT/ADMIN | — | `TicketDto[]` |
 | GET | `/ticket/myTickets` | yes | — | `TicketDto[]` (created by me **or** assigned to me) |
-| GET | `/ticket/TicketDetails/{id}` | yes | — | `TicketDto` (`404` if absent) |
+| GET | `/ticket/myQueue` | yes | — | `TicketDto[]` |
+| GET | `/ticket/TicketDetails/{id}` | creator or staff | — | `TicketDto` |
 | POST | `/ticket/create` | yes | `{title,description,priority,projectId}` | `201 TicketDto` |
-| PUT | `/ticket/TicketUpdate/{id}` | yes | `{title,description,priority,projectId}` | `200 TicketDto` |
-| PATCH | `/ticket/{id}/status` | yes | `{status}` | `200 TicketDto` |
-| PATCH | `/ticket/{id}/assign` | yes | `{assigneeId}` (null to unassign) | `200 TicketDto` |
-| DELETE | `/ticket/DeleteTicket/{id}` | yes | — | `204` |
+| PUT | `/ticket/TicketUpdate/{id}` | creator or staff | `{title,description,priority,projectId}` | `200 TicketDto` |
+| PATCH | `/ticket/{id}/status` | AGENT/ADMIN | `{status}` | `200 TicketDto` |
+| PATCH | `/ticket/{id}/assign` | AGENT/ADMIN | `{assigneeId}` (null to unassign) | `200 TicketDto` |
+| POST | `/ticket/{id}/claim` | AGENT/ADMIN | — | `200 TicketDetailDto` |
+| POST | `/ticket/{id}/reopen` | creator or staff | optional `{reason}` | `200 TicketDetailDto` |
+| POST | `/ticket/{id}/feedback` | creator only (staff `403`) | `{rating 1-5, comment}` | `201 FeedbackDto` |
+| GET | `/ticket/{id}/events` | creator or staff | — | `TicketEventDto[]` |
+| DELETE | `/ticket/DeleteTicket/{id}` | creator or staff | — | `204`, archives; `?hard=true` deletes, ADMIN only |
 
 - `status` ∈ `PENDING | OPEN | EXECUTED | FINISHED`
 - `priority` ∈ `LOW | MEDIUM | HIGH | URGENT` (normalise on the server; accept any case)
@@ -79,8 +107,8 @@ Rules:
 
 | Method | Path | Auth | Body | Response |
 |---|---|---|---|---|
-| GET | `/ticket/{id}/comments` | yes | — | `CommentDto[]` oldest first |
-| POST | `/ticket/{id}/comments` | yes | `{content}` | `201 CommentDto` |
+| GET | `/ticket/{id}/comments` | creator or staff | — | `CommentDto[]` oldest first |
+| POST | `/ticket/{id}/comments` | creator or staff | `{content}` | `201 CommentDto` |
 
 `CommentDto` = `{ id, ticketId, content, authorId, authorName, createdAt }`
 
@@ -88,7 +116,8 @@ Rules:
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
-| GET | `/ticket/stats` | yes | see below |
+| GET | `/ticket/stats` | AGENT/ADMIN | see below |
+| GET | `/ticket/reports` | AGENT/ADMIN | per-agent and SLA reports for the workspace |
 
 ```json
 {
@@ -103,7 +132,8 @@ Rules:
 
 ## Dev bootstrap (fresh database)
 
-`DevDataSeeder` runs on the `dev` profile (`@Profile("dev")`, idempotent) and creates, if absent:
+`DevDataSeeder` runs on the `dev` profile (`@Profile("dev")`, idempotent) and creates, if absent,
+inside the workspace **`demo`** ("Relay Demo", id 1; the V3 migration moved all pre-existing rows into it):
 
 | User | Role | Password |
 |---|---|---|
@@ -137,9 +167,10 @@ All 4xx/5xx return:
 |---|---|
 | 400 | validation failure |
 | 401 | missing/invalid/expired token |
-| 403 | authenticated but not allowed |
-| 404 | entity missing |
+| 403 | authenticated but the **action** is not allowed for your role |
+| 404 | entity missing, in another workspace, or a ticket you may not see |
 | 409 | duplicate username or email |
+| 429 | too many failed logins; see `Retry-After` |
 | 500 | unexpected (never leak a stack trace) |
 
 ## Frontend rules

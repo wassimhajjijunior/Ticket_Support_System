@@ -347,6 +347,49 @@ Blocked: none.
 
 Next: Day 4 — Terraform (needs the AWS-account decision) or observability if AWS is still unavailable.
 
+## 2026-12-24 — v3 platform, M1: security + multi-tenancy (branch `feat/v3-platform`)
+
+Plan: M1–M7 (multi-tenant SaaS, landing + live demo, AWS ECS on demand). Decisions: sign-up creates
+the visitor's own workspace; AWS runs on demand inside the $100 credit.
+
+Why: the audit proved a plain USER could read, comment on, edit, reassign, close and archive another
+user's ticket and list every user (10/10 cross-user calls succeeded). `/v3/api-docs` returned 500.
+Login had no brute-force limit (15 bad attempts → 15 × 401).
+
+Done:
+- Dependencies (commit `c857cc2`): Spring Boot 3.5.16, Tomcat 10.1.63 (clears CVE-2026-65182; its
+  `.trivyignore` entry removed), springdoc 2.8.17 (api-docs 500 → 200, `OpenApiDocsIT`).
+- `V3__organizations.sql`:
+  - workspaces, `organization_id` on 7 tables (backfilled to workspace 1 `demo`)
+  - per-workspace uniques for project names and SLA priorities
+  - 4 composite same-workspace FKs
+- Hibernate `@TenantId` + `TenantResolver` (fails closed with `-1` when no user is logged in) +
+  `SystemTenant` (`REQUIRES_NEW`) for login, sign-up and seeding.
+- `TicketAccess.readable()`: one ownership check for every ticket route. Another user's ticket returns
+  404; staff-only actions return 403.
+- `POST /auth/signup-workspace`, `GET /org/current`, `GET /public/org/{slug}`, `orgSlug` on register.
+- Login limiter: 5 failures / username+IP / 15 min → 429 + `Retry-After`.
+- Docs: `docs/api-contract.md` (access column, workspaces, 404/403/429), book ch03 +
+  `book/interview/security.md`.
+
+Verified:
+- `./mvnw -B -ntp clean verify` → BUILD SUCCESS, **10 unit + 68 IT**, 0 failures (49 s).
+- Upgrade on real PostgreSQL 16 (throwaway container), old build → new build:
+  - V3 applied in **0.19 s**; old logins, tickets, comments, events and rating intact
+  - a new workspace sees 0 tickets and gets 404 on the old one
+  - psql: a cross-workspace comment is rejected by `fk_comments_ticket_same_org`, and a project
+    without a workspace is rejected by NOT NULL
+
+Surprised: the frontend register page now fails, because `orgSlug` is required. It gets fixed in M3
+(the portal page `/p/[slug]` sends it).
+
+Tech debt noted: 1 h JWT without refresh/revocation; sequential ticket ids; in-memory limiter
+(per replica); `tickets.user_id/assigned_to_id` same-workspace is app-enforced, not FK-enforced.
+Behind CloudFront, the limiter sees the edge IP until M5 reads `CloudFront-Viewer-Address`.
+
+Next: M2 — demo mode (`demo` profile, seeded workspace, `POST /auth/demo`, nightly reset) and
+paginated `GET /ticket/search`.
+
 ## Failed approaches
 
 (none yet)
