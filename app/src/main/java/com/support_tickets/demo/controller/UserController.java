@@ -30,6 +30,7 @@ public class UserController {
 	}
 
 	@GetMapping("/all")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<List<UserDto>> getAllUsers() {
 		return ResponseEntity.ok(userService.getAllUsers());
 	}

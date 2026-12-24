@@ -1,5 +1,6 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -12,13 +13,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "sla_policies")
+@Table(name = "sla_policies", uniqueConstraints = @UniqueConstraint(
+		name = "uq_sla_policies_org_priority", columnNames = { "organization_id", "priority" }))
 @Data
 @Builder
 @NoArgsConstructor
@@ -29,8 +32,12 @@ public class SlaPolicy {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
+
 	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, unique = true)
+	@Column(nullable = false)
 	private Priority priority;
 
 	@Column(nullable = false)

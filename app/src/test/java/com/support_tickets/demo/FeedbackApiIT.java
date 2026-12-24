@@ -60,6 +60,12 @@ class FeedbackApiIT extends ApiTestSupport {
 						.header(HttpHeaders.AUTHORIZATION, bearer(otherToken))
 						.contentType(JSON)
 						.content("{\"rating\":5}"))
+				.andExpect(status().isNotFound());
+
+		mockMvc.perform(post("/ticket/" + ticketId + "/feedback")
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
+						.contentType(JSON)
+						.content("{\"rating\":5}"))
 				.andExpect(status().isForbidden());
 	}
 
@@ -114,7 +120,7 @@ class FeedbackApiIT extends ApiTestSupport {
 
 	private void finish(String token, long ticketId) throws Exception {
 		mockMvc.perform(patch("/ticket/" + ticketId + "/status")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"status\":\"FINISHED\"}"))
 				.andExpect(status().isOk())

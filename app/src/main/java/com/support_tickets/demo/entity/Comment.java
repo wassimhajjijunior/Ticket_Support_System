@@ -1,5 +1,6 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import lombok.*;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -15,6 +16,10 @@ public class Comment {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
 
 	@Lob
 	@Column(columnDefinition = "TEXT")

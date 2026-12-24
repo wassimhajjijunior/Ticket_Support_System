@@ -1,5 +1,6 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -30,6 +31,10 @@ public class TicketEvent {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "ticket_id", nullable = false)

@@ -63,6 +63,7 @@ public class TicketService implements TicketServiceInt {
 	private final TicketEventMapper ticketEventMapper;
 	private final TicketEventRepository ticketEventRepository;
 	private final TicketFeedbackRepository ticketFeedbackRepository;
+	private final TicketAccess ticketAccess;
 
 	@Override
 	@Transactional
@@ -109,14 +110,14 @@ public class TicketService implements TicketServiceInt {
 	@Override
 	@Transactional(readOnly = true)
 	public TicketDetailDto getTicketById(Long id) {
-		Ticket ticket = findTicket(id);
+		Ticket ticket = ticketAccess.readable(id, securityUtil.getCurrentUser());
 		return ticketMapper.toDto(ticket, ratingFor(id));
 	}
 
 	@Override
 	@Transactional
 	public TicketDetailDto updateTicket(Long id, FormTicketDto dto) {
-		Ticket ticket = findTicket(id);
+		Ticket ticket = ticketAccess.readable(id, securityUtil.getCurrentUser());
 
 		Project project = dto.getProjectId() != null
 				? projectRepository.findById(dto.getProjectId())
@@ -134,8 +135,9 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto updateStatus(Long id, String rawStatus) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
+		ticketAccess.requireStaff(caller, "change a ticket's status");
 		Status previous = ticket.getStatus();
 		Status next = parseStatus(rawStatus);
 
@@ -158,8 +160,9 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto assign(Long id, Long assigneeId) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
+		ticketAccess.requireStaff(caller, "assign tickets");
 		String previousAssignee = ticket.getAssignedTo() != null ? ticket.getAssignedTo().getUsername() : null;
 
 		if (assigneeId == null) {
@@ -188,8 +191,8 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto claim(Long id) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		if (ticket.getAssignedTo() != null) {
 			if (!ticket.getAssignedTo().getId().equals(caller.getId())) {
@@ -208,8 +211,8 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto reopen(Long id, ReopenTicketDto body) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		boolean isOwner = ticket.getCreatedBy() != null
 				&& ticket.getCreatedBy().getId().equals(caller.getId());
@@ -236,8 +239,8 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public FeedbackDto addFeedback(Long id, FeedbackCreateDto dto) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		if (ticket.getCreatedBy() == null || !ticket.getCreatedBy().getId().equals(caller.getId())) {
 			throw new AccessDeniedException("Only the ticket creator may rate the resolution");
@@ -272,9 +275,7 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional(readOnly = true)
 	public List<TicketEventDto> getEvents(Long id) {
-		if (!ticketRepository.existsById(id)) {
-			throw new EntityNotFoundException("Ticket " + id + " not found");
-		}
+		ticketAccess.readable(id, securityUtil.getCurrentUser());
 		return ticketEventRepository.findByTicketIdOrderByCreatedAtAscIdAsc(id)
 				.stream()
 				.map(ticketEventMapper::toDto)
@@ -284,10 +285,10 @@ public class TicketService implements TicketServiceInt {
 	@Override
 	@Transactional
 	public void deleteTicket(Long id, boolean hard) {
-		Ticket ticket = findTicket(id);
+		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		if (hard) {
-			User caller = securityUtil.getCurrentUser();
 			if (caller.getRole() != Role.ADMIN) {
 				throw new AccessDeniedException("Only an ADMIN may hard-delete a ticket");
 			}
@@ -349,11 +350,6 @@ public class TicketService implements TicketServiceInt {
 				byPriority,
 				ticketRepository.countOpenForUser(currentUser),
 				last7Days);
-	}
-
-	private Ticket findTicket(Long id) {
-		return ticketRepository.findById(id)
-				.orElseThrow(() -> new EntityNotFoundException("Ticket " + id + " not found"));
 	}
 
 	private Integer ratingFor(Long ticketId) {

@@ -13,6 +13,7 @@ import com.support_tickets.demo.entity.Role;
 import com.support_tickets.demo.entity.User;
 import com.support_tickets.demo.repository.ProjectRepository;
 import com.support_tickets.demo.repository.UserRepository;
+import com.support_tickets.demo.security.SystemTenant;
 
 @SpringBootTest(properties = {
 		"spring.datasource.url=jdbc:h2:mem:seederdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
@@ -34,38 +35,41 @@ class DevDataSeederIT {
 	@Autowired
 	private PasswordEncoder passwordEncoder;
 
+	@Autowired
+	private SystemTenant systemTenant;
+
 	@Test
 	void seederCreatesBaselineData() {
-		assertThat(userRepository.findByUsername("admin")).isNotNull();
-		assertThat(userRepository.findByUsername("admin").getRole()).isEqualTo(Role.ADMIN);
-		assertThat(userRepository.findByRole(Role.AGENT)).hasSize(2);
-		assertThat(projectRepository.findAll()).hasSize(1);
-		assertThat(projectRepository.findAll().get(0).getName()).isEqualTo("Platform");
+		assertThat(systemTenant.call(() -> userRepository.findByUsername("admin"))).isNotNull();
+		assertThat(systemTenant.call(() -> userRepository.findByUsername("admin")).getRole()).isEqualTo(Role.ADMIN);
+		assertThat(systemTenant.call(() -> userRepository.findByRole(Role.AGENT))).hasSize(2);
+		assertThat(systemTenant.call(() -> projectRepository.findAll())).hasSize(1);
+		assertThat(systemTenant.call(() -> projectRepository.findAll()).get(0).getName()).isEqualTo("Platform");
 	}
 
 	@Test
 	void seederIsIdempotent() throws Exception {
-		long usersBefore = userRepository.count();
-		long projectsBefore = projectRepository.count();
+		long usersBefore = systemTenant.call(() -> userRepository.count());
+		long projectsBefore = systemTenant.call(() -> projectRepository.count());
 
 		seeder.run(null);
 		seeder.run(null);
 
-		assertThat(userRepository.count()).isEqualTo(usersBefore);
-		assertThat(projectRepository.count()).isEqualTo(projectsBefore);
-		assertThat(userRepository.findByRole(Role.ADMIN)).hasSize(1);
-		assertThat(userRepository.findByRole(Role.AGENT)).hasSize(2);
-		assertThat(projectRepository.findAll()).hasSize(1);
-		assertThat(projectRepository.findAll().get(0).getName()).isEqualTo("Platform");
+		assertThat(systemTenant.call(() -> userRepository.count())).isEqualTo(usersBefore);
+		assertThat(systemTenant.call(() -> projectRepository.count())).isEqualTo(projectsBefore);
+		assertThat(systemTenant.call(() -> userRepository.findByRole(Role.ADMIN))).hasSize(1);
+		assertThat(systemTenant.call(() -> userRepository.findByRole(Role.AGENT))).hasSize(2);
+		assertThat(systemTenant.call(() -> projectRepository.findAll())).hasSize(1);
+		assertThat(systemTenant.call(() -> projectRepository.findAll()).get(0).getName()).isEqualTo("Platform");
 	}
 
 	@Test
 	void seededPasswordsAreHashed() {
-		User admin = userRepository.findByUsername("admin");
+		User admin = systemTenant.call(() -> userRepository.findByUsername("admin"));
 		assertThat(admin.getPassword()).isNotEqualTo("admin123");
 		assertThat(passwordEncoder.matches("admin123", admin.getPassword())).isTrue();
 
-		User agent = userRepository.findByUsername("agent1");
+		User agent = systemTenant.call(() -> userRepository.findByUsername("agent1"));
 		assertThat(passwordEncoder.matches("agent123", agent.getPassword())).isTrue();
 	}
 }

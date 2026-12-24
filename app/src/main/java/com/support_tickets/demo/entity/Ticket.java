@@ -1,5 +1,6 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import lombok.*;
 
 import java.util.List;
@@ -19,6 +20,10 @@ public class Ticket {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
 
 	private String title;
 

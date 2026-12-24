@@ -10,5 +10,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
 	boolean existsByName(String name);
 
+	boolean existsByOrganizationIdAndName(Long organizationId, String name);
+
 	boolean existsByNameIgnoreCase(String name);
 }

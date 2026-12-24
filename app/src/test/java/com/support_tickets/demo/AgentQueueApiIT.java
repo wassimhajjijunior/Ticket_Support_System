@@ -84,9 +84,11 @@ class AgentQueueApiIT extends ApiTestSupport {
 	}
 
 	private void unassign(long ticketId) {
-		Ticket ticket = ticketRepository.findById(ticketId).orElseThrow();
-		ticket.setAssignedTo(null);
-		ticket.setAssignedBy(null);
-		ticketRepository.saveAndFlush(ticket);
+		asSystem(() -> {
+			Ticket ticket = ticketRepository.findById(ticketId).orElseThrow();
+			ticket.setAssignedTo(null);
+			ticket.setAssignedBy(null);
+			return ticketRepository.saveAndFlush(ticket);
+		});
 	}
 }

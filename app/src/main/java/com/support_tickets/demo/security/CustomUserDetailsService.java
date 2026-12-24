@@ -1,12 +1,10 @@
 package com.support_tickets.demo.security;
 
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import com.support_tickets.demo.entity.Role;
 import com.support_tickets.demo.entity.User;
 import com.support_tickets.demo.repository.UserRepository;
 
@@ -14,24 +12,23 @@ import com.support_tickets.demo.repository.UserRepository;
 public class CustomUserDetailsService implements UserDetailsService {
 
 	private final UserRepository userRepository;
+	private final SystemTenant systemTenant;
 
-	public CustomUserDetailsService(UserRepository userRepository) {
+	public CustomUserDetailsService(UserRepository userRepository, SystemTenant systemTenant) {
 		this.userRepository = userRepository;
+		this.systemTenant = systemTenant;
 	}
 
+	/**
+	 * Runs before any workspace is known (that is what it is for), so the lookup is a
+	 * system-scoped query. Usernames are globally unique, so it can match at most one row.
+	 */
 	@Override
 	public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-		User user = userRepository.findByUsername(username);
+		User user = systemTenant.call(() -> userRepository.findByUsername(username));
 		if (user == null) {
 			throw new UsernameNotFoundException("User not found with username: " + username);
 		}
-
-		Role role = user.getRole() != null ? user.getRole() : Role.USER;
-
-		return org.springframework.security.core.userdetails.User
-				.withUsername(user.getUsername())
-				.password(user.getPassword())
-				.authorities(new SimpleGrantedAuthority("ROLE_" + role.name()))
-				.build();
+		return AppUserPrincipal.from(user);
 	}
 }

@@ -57,6 +57,7 @@ public class TicketController {
 	}
 
 	@GetMapping("/allTickets")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<List<TicketDetailDto>> getAllTickets() {
 		return ResponseEntity.ok(ticketService.getAllTickets());
 	}
@@ -72,6 +73,7 @@ public class TicketController {
 	}
 
 	@GetMapping("/stats")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<StatsDto> getStats() {
 		return ResponseEntity.ok(ticketService.getStats());
 	}
@@ -94,12 +96,14 @@ public class TicketController {
 	}
 
 	@PatchMapping("/{id}/status")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<TicketDetailDto> updateStatus(@PathVariable Long id,
 			@Valid @RequestBody StatusUpdateDto statusUpdate) {
 		return ResponseEntity.ok(ticketService.updateStatus(id, statusUpdate.getStatus()));
 	}
 
 	@PatchMapping("/{id}/assign")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<TicketDetailDto> assignTicket(@PathVariable Long id,
 			@RequestBody AssignTicketDto assignTicket) {
 		return ResponseEntity.ok(ticketService.assign(id, assignTicket.getAssigneeId()));

@@ -1,11 +1,13 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import lombok.*;
 import jakarta.persistence.*;
 import java.util.List;
 
 @Entity
-@Table(name = "projects")
+@Table(name = "projects", uniqueConstraints = @UniqueConstraint(
+		name = "uq_projects_org_name", columnNames = { "organization_id", "name" }))
 @Data
 @Builder
 @NoArgsConstructor
@@ -16,7 +18,11 @@ public class Project {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(nullable = false, unique = true)
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
+
+	@Column(nullable = false)
 	private String name;
 
 

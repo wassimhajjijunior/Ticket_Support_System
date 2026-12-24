@@ -27,4 +27,12 @@ public class SecurityUtil {
 		}
 		return user;
 	}
+
+	public AppUserPrincipal currentPrincipal() {
+		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+		if (auth != null && auth.getPrincipal() instanceof AppUserPrincipal principal) {
+			return principal;
+		}
+		throw new AuthenticationCredentialsNotFoundException("Authentication required");
+	}
 }

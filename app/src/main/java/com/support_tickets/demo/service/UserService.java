@@ -17,6 +17,7 @@ import com.support_tickets.demo.exception.EntityNotFoundException;
 import com.support_tickets.demo.mapper.UserMapper;
 import com.support_tickets.demo.repository.UserRepository;
 import com.support_tickets.demo.security.SecurityUtil;
+import com.support_tickets.demo.security.SystemTenant;
 
 @Service
 public class UserService implements UserServiceInt {
@@ -25,11 +26,14 @@ public class UserService implements UserServiceInt {
 	private final UserMapper userMapper;
 	private final PasswordEncoder passwordEncoder;
 	private final SecurityUtil securityUtil;
+	private final SystemTenant systemTenant;
 
 	public UserService(UserRepository userRepository,
 			UserMapper userMapper,
 			PasswordEncoder passwordEncoder,
-			SecurityUtil securityUtil) {
+			SecurityUtil securityUtil,
+			SystemTenant systemTenant) {
+		this.systemTenant = systemTenant;
 		this.userRepository = userRepository;
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
@@ -47,6 +51,10 @@ public class UserService implements UserServiceInt {
 	@Override
 	@Transactional(readOnly = true)
 	public UserDto getUserByName(String name) {
+		User caller = securityUtil.getCurrentUser();
+		if (!TicketAccess.isStaff(caller) && !caller.getUsername().equals(name)) {
+			throw new AccessDeniedException("You may only view your own profile");
+		}
 		User user = userRepository.findByUsername(name);
 		if (user == null) {
 			throw new EntityNotFoundException("User " + name + " not found");
@@ -67,7 +75,7 @@ public class UserService implements UserServiceInt {
 		User existing = userRepository.findById(id)
 				.orElseThrow(() -> new EntityNotFoundException("User " + id + " not found"));
 
-		User sameUsername = userRepository.findByUsername(userDto.getUsername());
+		User sameUsername = systemTenant.call(() -> userRepository.findByUsername(userDto.getUsername()));
 		if (sameUsername != null && !sameUsername.getId().equals(id)) {
 			throw new DuplicateResourceException("Username '" + userDto.getUsername() + "' is already taken");
 		}
@@ -92,10 +100,10 @@ public class UserService implements UserServiceInt {
 	@Override
 	@Transactional
 	public UserDto createUserByAdmin(CreateUserDto dto) {
-		if (userRepository.existsByUsername(dto.getUsername())) {
+		if (systemTenant.call(() -> userRepository.existsByUsername(dto.getUsername()))) {
 			throw new DuplicateResourceException("Username '" + dto.getUsername() + "' is already taken");
 		}
-		if (userRepository.existsByEmail(dto.getEmail())) {
+		if (systemTenant.call(() -> userRepository.existsByEmail(dto.getEmail()))) {
 			throw new DuplicateResourceException("Email '" + dto.getEmail() + "' is already registered");
 		}
 

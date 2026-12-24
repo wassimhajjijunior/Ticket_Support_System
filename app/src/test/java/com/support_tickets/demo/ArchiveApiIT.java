@@ -35,7 +35,7 @@ class ArchiveApiIT extends ApiTestSupport {
 				.andExpect(jsonPath("$.archived").value(true));
 
 		mockMvc.perform(get("/ticket/allTickets")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[?(@.id == " + ticketId + ")]").isEmpty());
 

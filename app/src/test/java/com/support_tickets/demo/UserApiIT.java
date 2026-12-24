@@ -121,7 +121,7 @@ class UserApiIT extends ApiTestSupport {
 				.andExpect(jsonPath("$.status").value(403))
 				.andExpect(jsonPath("$.path").value("/user/admin/createUser"));
 
-		assertTrue(userRepository.findByUsername(newUsername) == null);
+		assertTrue(asSystem(() -> userRepository.findByUsername(newUsername)) == null);
 	}
 
 	@Test

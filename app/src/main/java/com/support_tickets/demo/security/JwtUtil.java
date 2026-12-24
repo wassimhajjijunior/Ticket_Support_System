@@ -35,8 +35,13 @@ public class JwtUtil {
 
 	public String generateToken(UserDetails userDetails) {
 		Date now = new Date();
-		return Jwts.builder()
-				.subject(userDetails.getUsername())
+		var builder = Jwts.builder()
+				.subject(userDetails.getUsername());
+		if (userDetails instanceof AppUserPrincipal principal) {
+			builder.claim("org", principal.organizationId())
+					.claim("role", principal.role().name());
+		}
+		return builder
 				.issuedAt(now)
 				.expiration(new Date(now.getTime() + expirationMs))
 				.signWith(key)
