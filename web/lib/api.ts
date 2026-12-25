@@ -7,6 +7,7 @@ import type {
   CreateTicketPayload,
   FeedbackPayload,
   LoginResponse,
+  OrgDto,
   ProjectDto,
   RegisterPayload,
   ReportsDto,
@@ -45,6 +46,11 @@ export async function fetchStats(): Promise<TicketStatsDto> {
 export async function fetchAllTickets(): Promise<TicketDto[]> {
   const { data } = await api.get<TicketDto[]>("/ticket/allTickets");
   return Array.isArray(data) ? data : [];
+}
+
+export async function fetchCurrentOrg(): Promise<OrgDto> {
+  const { data } = await api.get<OrgDto>("/org/current");
+  return data;
 }
 
 export async function fetchCurrentUser(): Promise<UserDto> {

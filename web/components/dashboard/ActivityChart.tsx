@@ -99,7 +99,7 @@ export function ActivityChart({ days }: { days: DayStat[] }) {
                   x2={width - PAD.right}
                   y1={y}
                   y2={y}
-                  stroke="#e9ecf3"
+                  stroke="var(--color-line)"
                   strokeWidth="1"
                   strokeDasharray={tick === 0 ? undefined : "4 5"}
                 />
@@ -108,7 +108,7 @@ export function ActivityChart({ days }: { days: DayStat[] }) {
                   y={y + 3.5}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#8792a4"
+                  fill="var(--color-faint)"
                 >
                   {tick}
                 </text>
@@ -135,7 +135,7 @@ export function ActivityChart({ days }: { days: DayStat[] }) {
                   height={plotHeight}
                   rx="6"
                   fill="transparent"
-                  className="transition-colors duration-200 hover:fill-[#f1f3f7]"
+                  className="transition-colors duration-200 hover:fill-sunken"
                 />
                 {day.created > 0 ? (
                   <rect
@@ -144,7 +144,7 @@ export function ActivityChart({ days }: { days: DayStat[] }) {
                     width={barWidth}
                     height={createdHeight}
                     rx="3"
-                    fill="#1b6be0"
+                    fill="var(--color-brand)"
                   />
                 ) : null}
                 {day.closed > 0 ? (
@@ -154,7 +154,7 @@ export function ActivityChart({ days }: { days: DayStat[] }) {
                     width={barWidth}
                     height={closedHeight}
                     rx="3"
-                    fill="#22c7bc"
+                    fill="var(--color-teal)"
                   />
                 ) : null}
                 <text
@@ -162,7 +162,7 @@ export function ActivityChart({ days }: { days: DayStat[] }) {
                   y={HEIGHT - 6}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="#8792a4"
+                  fill="var(--color-faint)"
                 >
                   {weekdayShort(day.date)}
                 </text>

@@ -7,10 +7,10 @@ export type StatTone = "brand" | "teal" | "success" | "warning" | "danger" | "in
 
 const TONES: Record<StatTone, string> = {
   brand: "bg-brand-soft text-brand",
-  teal: "bg-teal-soft text-[#0f766e]",
-  success: "bg-success-soft text-[#087443]",
-  warning: "bg-warning-soft text-[#b54708]",
-  danger: "bg-danger-soft text-[#b42318]",
+  teal: "bg-teal-soft text-teal-ink",
+  success: "bg-success-soft text-success-ink",
+  warning: "bg-warning-soft text-warning-ink",
+  danger: "bg-danger-soft text-danger-ink",
   ink: "bg-sunken text-ink",
 };
 

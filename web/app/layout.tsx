@@ -1,68 +1,67 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif } from "next/font/google";
 
+import { THEME_INIT_SCRIPT } from "@/components/theme/theme";
+import { Toaster } from "@/components/ui/Toaster";
 import "./globals.css";
 
-const inter = Inter({
+const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plex-sans",
   display: "swap",
-  fallback: [
-    "system-ui",
-    "-apple-system",
-    "Segoe UI",
-    "Roboto",
-    "Helvetica Neue",
-    "Arial",
-    "sans-serif",
-  ],
 });
 
-const jakarta = Plus_Jakarta_Sans({
+const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-jakarta",
-  weight: ["600", "700"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
   display: "swap",
-  fallback: [
-    "system-ui",
-    "-apple-system",
-    "Segoe UI",
-    "Roboto",
-    "Helvetica Neue",
-    "Arial",
-    "sans-serif",
-  ],
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-instrument-serif",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: "Relay — Support desk",
+    default: "Relay — calm ticket support for small teams",
     template: "%s · Relay",
   },
   description:
-    "Relay is a ticket support workspace where support teams triage, assign and resolve customer tickets without losing the thread.",
+    "Relay is a ticket support workspace: one clear queue, SLA timers that warn before a customer has to chase you, internal notes, an audit trail and customer ratings.",
   applicationName: "Relay",
-  keywords: [
-    "ticket support",
-    "help desk",
-    "support workspace",
-    "ticket triage",
-  ],
+  keywords: ["ticket support", "help desk", "SLA", "customer support"],
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#F6F7FA",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7f7f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e11" },
+  ],
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${plexSans.variable} ${plexMono.variable} ${instrumentSerif.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased">
         {children}
+        <Toaster />
       </body>
     </html>
   );

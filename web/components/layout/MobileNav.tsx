@@ -14,7 +14,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label="Primary mobile"
-      className="fixed inset-x-3 bottom-3 z-40 rounded-[20px] border border-line bg-surface/95 px-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 shadow-float backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md md:hidden"
     >
       <ul className="flex items-stretch">
         {navItemsFor(user?.role).map((item) => {
@@ -26,10 +26,10 @@ export function MobileNav() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 rounded-[14px] px-1 text-[10px] font-medium outline-none transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+                  "flex min-h-14 flex-col items-center justify-center gap-1 rounded-field px-1 text-[11px] font-medium outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                   active
-                    ? "bg-brand-soft text-brand"
-                    : "text-faint hover:bg-sunken hover:text-ink"
+                    ? "text-brand-ink"
+                    : "text-faint hover:text-ink"
                 )}
               >
                 <Icon

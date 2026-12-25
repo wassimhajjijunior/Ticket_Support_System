@@ -131,7 +131,7 @@ export default function RegisterPage() {
       {formError ? (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-2 rounded-field border border-danger/20 bg-danger-soft px-3.5 py-3 text-[12px] leading-snug text-[#b42318]"
+          className="mt-5 flex items-start gap-2 rounded-field border border-danger/20 bg-danger-soft px-3.5 py-3 text-[12px] leading-snug text-danger-ink"
         >
           <AlertCircle className="mt-px size-4 shrink-0" aria-hidden="true" />
           {formError}
