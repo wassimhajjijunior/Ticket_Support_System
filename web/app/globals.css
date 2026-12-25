@@ -1,93 +1,180 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ------------------------------------------------------------------
-   Design tokens — Relay support workspace
-   Light, airy blue/teal system. All values are semantic on purpose:
-   components should never reach for a raw hex value.
+   Design tokens — Relay, "quiet desk".
+   Neutral greys, one cobalt accent, colour reserved for meaning
+   (status, priority, SLA). Light and dark are designed as a pair and
+   every text/background pair here is at least 4.5:1 (WCAG AA).
+   Components use the semantic names only, never a raw hex value.
 ------------------------------------------------------------------- */
-@theme {
-  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system,
+:root {
+  color-scheme: light;
+
+  --canvas: #f7f7f8;
+  --surface: #ffffff;
+  --sunken: #f1f2f4;
+  --line: #e4e5e9;
+  --line-strong: #d1d4da;
+
+  --ink: #111318;
+  --ink-2: #2e333b;
+  --body: #4a505a;
+  --faint: #6b717c;
+
+  --brand: #2f5bd3;
+  --brand-hover: #2549b3;
+  --brand-soft: #eef2fd;
+  --brand-ink: #2f5bd3;
+  --on-brand: #ffffff;
+  --teal: #0e8a7e;
+  --teal-soft: #e6f5f3;
+  --teal-ink: #0b6b62;
+
+  --success: #1a9a5b;
+  --success-soft: #e8f6ee;
+  --success-ink: #0b6b3e;
+  --warning: #d97706;
+  --warning-soft: #fdf3e3;
+  --warning-ink: #8a3c0a;
+  --danger: #dc2626;
+  --danger-soft: #fdecec;
+  --danger-ink: #a61b1b;
+
+  --shadow-soft: 0 1px 2px rgb(17 19 24 / 0.05);
+  --shadow-lift: 0 6px 20px -8px rgb(17 19 24 / 0.14);
+  --shadow-float: 0 20px 44px -20px rgb(17 19 24 / 0.22);
+  --scrim: rgb(17 19 24 / 0.45);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --canvas: #0d0e11;
+  --surface: #15171b;
+  --sunken: #1c1f24;
+  --line: #262a31;
+  --line-strong: #343944;
+
+  --ink: #eef0f3;
+  --ink-2: #d3d7dd;
+  --body: #a9afb9;
+  --faint: #868d99;
+
+  --brand: #7e9bf0;
+  --brand-hover: #9ab1f4;
+  --brand-soft: #1a2340;
+  --brand-ink: #a3b8f6;
+  --on-brand: #0b1020;
+  --teal: #4cc3b6;
+  --teal-soft: #0f2826;
+  --teal-ink: #7fd8cd;
+
+  --success: #3cc07f;
+  --success-soft: #0f2a1d;
+  --success-ink: #5fd49a;
+  --warning: #f0a23b;
+  --warning-soft: #2d2110;
+  --warning-ink: #f3b45f;
+  --danger: #f06a6a;
+  --danger-soft: #311617;
+  --danger-ink: #f48a8a;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lift: 0 8px 24px -8px rgb(0 0 0 / 0.55);
+  --shadow-float: 0 24px 48px -16px rgb(0 0 0 / 0.65);
+  --scrim: rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui,
-    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", Menlo,
+    Consolas, monospace;
 
-  /* Surfaces */
-  --color-canvas: #f6f7fa;
-  --color-surface: #ffffff;
-  --color-sunken: #f1f3f7;
-  --color-line: #e4e7ee;
-  --color-line-strong: #d3d8e3;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
 
-  /* Ink */
-  --color-ink: #0e2540;
-  --color-ink-2: #3c4a5e;
-  --color-body: #585f6e;
-  --color-faint: #8792a4;
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-body: var(--body);
+  --color-faint: var(--faint);
 
-  /* Brand */
-  --color-brand: #1b6be0;
-  --color-brand-hover: #1457be;
-  --color-brand-soft: #e8f0fd;
-  --color-teal: #22c7bc;
-  --color-teal-soft: #e3faf8;
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-teal-ink: var(--teal-ink);
 
-  /* Feedback */
-  --color-success: #12b76a;
-  --color-success-soft: #e7f8ef;
-  --color-warning: #f79009;
-  --color-warning-soft: #fef3e2;
-  --color-danger: #f04438;
-  --color-danger-soft: #feeceb;
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-scrim: var(--scrim);
 
-  /* shadcn/ui aliases — existing primitives inherit the new system */
-  --color-background: #f6f7fa;
-  --color-foreground: #0e2540;
-  --color-card: #ffffff;
-  --color-card-foreground: #0e2540;
-  --color-popover: #ffffff;
-  --color-popover-foreground: #0e2540;
-  --color-primary: #1b6be0;
-  --color-primary-foreground: #ffffff;
-  --color-secondary: #f1f3f7;
-  --color-secondary-foreground: #0e2540;
-  --color-muted: #f1f3f7;
-  --color-muted-foreground: #8792a4;
-  --color-accent: #f1f3f7;
-  --color-accent-foreground: #0e2540;
-  --color-destructive: #f04438;
-  --color-border: #e4e7ee;
-  --color-input: #e4e7ee;
-  --color-ring: #1b6be0;
+  /* shadcn/ui aliases, so the primitives follow the theme too */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--on-brand);
+  --color-secondary: var(--sunken);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--sunken);
+  --color-muted-foreground: var(--faint);
+  --color-accent: var(--sunken);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--brand);
 
-  /* Shape */
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lift: var(--shadow-lift);
+  --shadow-float: var(--shadow-float);
+}
+
+@theme {
+  /* Shape: tight radii read as a precise tool, not a toy. */
   --radius-field: 8px;
-  --radius-seg: 12px;
-  --radius-inner: 16px;
-  --radius-card: 20px;
-  --radius-panel: 24px;
+  --radius-seg: 8px;
+  --radius-inner: 10px;
+  --radius-card: 12px;
+  --radius-panel: 14px;
   --radius-pill: 999px;
 
-  /* Elevation */
-  --shadow-soft: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-lift: 0 8px 24px -8px rgba(16, 24, 40, 0.12);
-  --shadow-float: 0 24px 48px -24px rgba(16, 24, 40, 0.18);
-
-  /* Display scale */
   --text-hero: 40px;
   --text-hero--line-height: 1.05;
   --text-hero--letter-spacing: -0.03em;
-  --text-hero--font-weight: 700;
-  --text-title: 32px;
-  --text-title--line-height: 1.1;
-  --text-title--letter-spacing: -0.03em;
-  --text-title--font-weight: 700;
-  --text-heading: 24px;
-  --text-heading--line-height: 1.15;
-  --text-heading--letter-spacing: -0.02em;
+  --text-hero--font-weight: 600;
+  --text-title: 28px;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 600;
+  --text-heading: 20px;
+  --text-heading--line-height: 1.25;
+  --text-heading--letter-spacing: -0.015em;
   --text-heading--font-weight: 600;
-  --text-subheading: 20px;
-  --text-subheading--line-height: 1.25;
+  --text-subheading: 16px;
+  --text-subheading--line-height: 1.35;
   --text-subheading--letter-spacing: -0.01em;
   --text-subheading--font-weight: 600;
 }
@@ -105,10 +192,6 @@
   body {
     min-height: 100dvh;
     background-color: var(--color-canvas);
-    background-image:
-      radial-gradient(1100px 560px at 88% -8%, rgba(34, 199, 188, 0.09), transparent 62%),
-      radial-gradient(900px 520px at -6% 0%, rgba(27, 107, 224, 0.06), transparent 58%);
-    background-attachment: fixed;
     color: var(--color-body);
     font-family: var(--font-sans);
     font-size: 14px;
@@ -126,11 +209,17 @@
   h6 {
     color: var(--color-ink);
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
+  }
+
+  .tabular,
+  time,
+  td {
+    font-variant-numeric: tabular-nums;
   }
 
   ::selection {
-    background: rgba(27, 107, 224, 0.16);
+    background: color-mix(in oklab, var(--color-brand) 22%, transparent);
     color: var(--color-ink);
   }
 
@@ -160,20 +249,27 @@
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: #c3cad8;
+    background-color: var(--color-faint);
   }
 }
 
 @layer utilities {
   .brand-gradient {
-    background-image: linear-gradient(135deg, #2bc8c0 0%, #1599d6 55%, #1b6be0 100%);
+    background-image: linear-gradient(135deg, #4f74e3 0%, #2f5bd3 55%, #1f3f9e 100%);
   }
 
   .text-gradient {
-    background-image: linear-gradient(135deg, #2bc8c0 0%, #1599d6 55%, #1b6be0 100%);
+    background-image: linear-gradient(135deg, #4f74e3 0%, #2f5bd3 55%, #1f3f9e 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+  }
+
+  /* Quiet dot grid behind the landing hero, fading out from the top left. */
+  .dot-grid {
+    background-image: radial-gradient(var(--color-line-strong) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 80% 70% at 20% 0%, #000 25%, transparent 75%);
   }
 
   /* Fine grain used on the gradient anchor + auth panel. */
@@ -190,7 +286,7 @@
     transform: translateY(-160%);
     border-radius: 999px;
     background: var(--color-ink);
-    color: #ffffff;
+    color: var(--color-surface);
     padding: 10px 18px;
     font-size: 13px;
     font-weight: 600;
@@ -218,7 +314,7 @@
     background-image: linear-gradient(
       90deg,
       transparent,
-      rgba(255, 255, 255, 0.65),
+      color-mix(in oklab, var(--color-surface) 65%, transparent),
       transparent
     );
     animation: relay-shimmer 1.6s ease-in-out infinite;

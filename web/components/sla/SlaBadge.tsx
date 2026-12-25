@@ -4,30 +4,37 @@ import { cn } from "@/lib/utils";
 import { dueIn } from "@/lib/format";
 import type { SlaState } from "@/lib/types";
 
+/** Colour only when something needs attention; "on track" stays neutral. */
 const SLA_STYLES: Record<
   SlaState,
   { label: string; text: string; dot: string }
 > = {
   ON_TRACK: {
     label: "On track",
-    text: "bg-brand-soft text-brand",
-    dot: "bg-brand",
+    text: "border border-line text-body",
+    dot: "bg-faint",
   },
   AT_RISK: {
     label: "At risk",
-    text: "bg-warning-soft text-warning",
+    text: "bg-warning-soft text-warning-ink",
     dot: "bg-warning",
   },
   BREACHED: {
     label: "Breached",
-    text: "bg-danger-soft text-danger",
+    text: "bg-danger-soft text-danger-ink",
     dot: "bg-danger",
   },
   MET: {
     label: "Met",
-    text: "bg-success-soft text-success",
+    text: "bg-success-soft text-success-ink",
     dot: "bg-success",
   },
+};
+
+const RESOLVED_LATE = {
+  label: "Resolved late",
+  text: "border border-line text-faint",
+  dot: "bg-danger/60",
 };
 
 const FALLBACK = {
@@ -36,19 +43,24 @@ const FALLBACK = {
   dot: "bg-faint",
 };
 
-export function SlaBadge({
-  state,
-  className,
-}: {
+export interface SlaProps {
   state?: SlaState | null;
+  /** The ticket is FINISHED: a missed target is history, not a running clock. */
+  resolved?: boolean;
   className?: string;
-}) {
-  const style = state ? SLA_STYLES[state] : FALLBACK;
+}
 
+export function SlaBadge({ state, resolved = false, className }: SlaProps) {
+  const style =
+    resolved && state === "BREACHED"
+      ? RESOLVED_LATE
+      : state
+        ? SLA_STYLES[state]
+        : FALLBACK;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-1 text-[11px] font-semibold leading-none",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 py-1 text-[12px] font-medium leading-none",
         style.text,
         className
       )}
@@ -65,25 +77,26 @@ export function SlaBadge({
 export function SlaDue({
   dueAt,
   state,
+  resolved = false,
   className,
-}: {
-  dueAt?: string | null;
-  state?: SlaState | null;
-  className?: string;
-}) {
+}: SlaProps & { dueAt?: string | null }) {
+  if (resolved || state === "MET") {
+    return (
+      <span className={cn("whitespace-nowrap text-[12px] text-faint", className)}>
+        {state === "BREACHED" ? "Resolved after the target" : "Target met"}
+      </span>
+    );
+  }
   const tone =
     state === "BREACHED"
-      ? "text-danger"
+      ? "text-danger-ink"
       : state === "AT_RISK"
-        ? "text-warning"
-        : state === "MET"
-          ? "text-success"
-          : "text-faint";
-
+        ? "text-warning-ink"
+        : "text-faint";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium tabular-nums",
+        "inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-medium tabular-nums",
         tone,
         className
       )}

@@ -1,562 +1,427 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  FilterX,
-  Plus,
-  RefreshCw,
-  Ticket,
-} from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, Search, SearchX } from "lucide-react";
 
-import {
-  Avatar,
-  Button,
-  Card,
-  EmptyState,
-  PriorityPill,
-  SearchInput,
-  SectionHeader,
-  Segmented,
-  Skeleton,
-  StatusPill,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/kit";
-import { fetchAllTickets } from "@/lib/api";
-import {
-  formatNumber,
-  parseDate,
-  pluralize,
-  relativeTime,
-} from "@/lib/format";
+import { SlaDue } from "@/components/sla/SlaBadge";
+import { selectClass } from "@/components/tickets/form-styles";
+import { Button, Card, EmptyState, PriorityPill, Skeleton, StatusPill } from "@/components/ui/kit";
+import { fetchAgents, fetchProjects, getApiErrorMessage, searchTickets, type TicketSearchParams } from "@/lib/api";
+import { formatNumber, relativeTime } from "@/lib/format";
+import { ticketRoute } from "@/lib/routes";
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
   STATUS_LABEL,
   STATUS_ORDER,
+  type PageDto,
+  type ProjectDto,
   type TicketDto,
   type TicketPriority,
   type TicketStatus,
+  type UserDto,
 } from "@/lib/types";
-import { useApi } from "@/lib/use-api";
-
+import { useNewTicketParam } from "@/lib/use-new-ticket-param";
+import { cn } from "@/lib/utils";
 import { CreateTicketModal } from "./CreateTicketModal";
 
-type StatusFilter = "ALL" | TicketStatus;
-type PriorityFilter = "ALL" | TicketPriority;
-type SlaFilter = "ALL" | "AT_RISK" | "BREACHED";
-type SortOption = "newest" | "due" | "priority";
+const PAGE_SIZE = 25;
+const OPEN_WORK: TicketStatus[] = ["OPEN", "EXECUTED", "PENDING"];
 
-const SLA_OPTIONS = [
-  { value: "ALL" as const, label: "Any" },
-  { value: "AT_RISK" as const, label: "At risk" },
-  { value: "BREACHED" as const, label: "Breached" },
-];
+type SortField = "dueAt" | "priority" | "createdAt" | "updatedAt";
+type View = "open" | "all" | TicketStatus;
 
-const SORT_OPTIONS: readonly { value: SortOption; label: string }[] = [
-  { value: "newest", label: "Newest" },
-  { value: "due", label: "Due date" },
-  { value: "priority", label: "Priority" },
-];
-
-const PRIORITY_WEIGHT: Record<TicketPriority, number> = {
-  LOW: 1,
-  MEDIUM: 2,
-  HIGH: 3,
-  URGENT: 4,
-};
-
-function dueTime(ticket: TicketDto): number {
-  if (!ticket.resolutionDueAt) return Number.POSITIVE_INFINITY;
-  const time = parseDate(ticket.resolutionDueAt).getTime();
-  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+interface QueueState {
+  q: string;
+  view: View;
+  priority: TicketPriority | "";
+  assignee: string;
+  projectId: string;
+  sort: SortField;
+  dir: "asc" | "desc";
+  page: number;
 }
 
-function matchesSla(ticket: TicketDto, filter: SlaFilter): boolean {
-  if (filter === "ALL") return true;
+const DEFAULTS: QueueState = { q: "", view: "open", priority: "", assignee: "", projectId: "", sort: "dueAt", dir: "asc", page: 0 };
+const SORT_FIELDS: SortField[] = ["dueAt", "priority", "createdAt", "updatedAt"];
+
+function readState(params: URLSearchParams): QueueState {
+  const view = params.get("view") ?? DEFAULTS.view;
+  const sort = params.get("sort") as SortField | null;
+  const priority = params.get("priority") as TicketPriority | null;
+  return {
+    q: params.get("q") ?? "",
+    view: view === "all" || view === "open" || STATUS_ORDER.includes(view as TicketStatus) ? (view as View) : "open",
+    priority: priority && PRIORITY_ORDER.includes(priority) ? priority : "",
+    assignee: params.get("assignee") ?? "",
+    projectId: params.get("project") ?? "",
+    sort: sort && SORT_FIELDS.includes(sort) ? sort : DEFAULTS.sort,
+    dir: params.get("dir") === "desc" ? "desc" : params.get("dir") === "asc" ? "asc" : DEFAULTS.dir,
+    page: Math.max(0, Number(params.get("page") ?? 0) || 0),
+  };
+}
+
+function toQuery(state: QueueState): string {
+  const params = new URLSearchParams();
+  if (state.q) params.set("q", state.q);
+  if (state.view !== DEFAULTS.view) params.set("view", state.view);
+  if (state.priority) params.set("priority", state.priority);
+  if (state.assignee) params.set("assignee", state.assignee);
+  if (state.projectId) params.set("project", state.projectId);
+  if (state.sort !== DEFAULTS.sort || state.dir !== DEFAULTS.dir) {
+    params.set("sort", state.sort);
+    params.set("dir", state.dir);
+  }
+  if (state.page > 0) params.set("page", String(state.page));
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+function toSearch(state: QueueState): TicketSearchParams {
+  return {
+    q: state.q.trim() || undefined,
+    status: state.view === "all" ? undefined : state.view === "open" ? OPEN_WORK : [state.view],
+    priority: state.priority || undefined,
+    assignee: state.assignee === "me" || state.assignee === "none" ? state.assignee : state.assignee ? Number(state.assignee) : undefined,
+    projectId: state.projectId ? Number(state.projectId) : undefined,
+    sort: `${state.sort},${state.dir}`,
+    page: state.page,
+    size: PAGE_SIZE,
+  };
+}
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: "open", label: "Open work" },
+  ...STATUS_ORDER.map((status) => ({ value: status as View, label: STATUS_LABEL[status] })),
+  { value: "all", label: "All" },
+];
+
+function SortHeader({
+  field,
+  label,
+  state,
+  onSort,
+  className,
+}: {
+  field: SortField;
+  label: string;
+  state: QueueState;
+  onSort: (field: SortField) => void;
+  className?: string;
+}) {
+  const active = state.sort === field;
   return (
-    ticket.slaState === filter || ticket.firstResponseSlaState === filter
-  );
-}
-
-const STATUS_FILTER_ORDER: readonly TicketStatus[] = [
-  "PENDING",
-  "OPEN",
-  "EXECUTED",
-  "FINISHED",
-];
-
-const STATUS_OPTIONS = [
-  { value: "ALL" as const, label: "All" },
-  ...STATUS_FILTER_ORDER.map((status) => ({
-    value: status,
-    label: STATUS_LABEL[status],
-  })),
-];
-
-const PRIORITY_OPTIONS = [
-  { value: "ALL" as const, label: "All" },
-  ...PRIORITY_ORDER.map((priority) => ({
-    value: priority,
-    label: PRIORITY_LABEL[priority],
-  })),
-];
-
-function matchesSearch(ticket: TicketDto, query: string): boolean {
-  if (!query) return true;
-  return [ticket.title, ticket.description, ticket.assignedToName, ticket.projectName]
-    .filter((value): value is string => Boolean(value))
-    .some((value) => value.toLowerCase().includes(query));
-}
-
-function QueueSkeleton() {
-  return (
-    <Card
-      role="status"
-      aria-label="Loading tickets"
-      className="p-5 sm:p-6"
+    <th
+      scope="col"
+      aria-sort={active ? (state.dir === "asc" ? "ascending" : "descending") : "none"}
+      className={cn("px-3 py-2.5 text-left text-[12px] font-medium text-faint", className)}
     >
-      <div className="space-y-4">
-        {[0, 1, 2, 3, 4, 5].map((item) => (
-          <div key={item} className="flex items-center gap-3">
-            <Skeleton className="size-9 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-2.5 w-1/4" />
-            </div>
-            <Skeleton className="h-6 w-16 rounded-pill" />
-            <Skeleton className="hidden h-6 w-16 rounded-pill sm:block" />
-          </div>
-        ))}
-      </div>
-      <span className="sr-only">Loading tickets…</span>
-    </Card>
-  );
-}
-
-function QueueError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <Card className="flex flex-col items-center px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-full bg-danger-soft text-danger">
-        <AlertTriangle className="size-5" aria-hidden="true" />
-      </span>
-      <h2 className="mt-4 font-display text-heading text-ink">
-        We couldn&apos;t load the queue
-      </h2>
-      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-faint">
-        {message}
-      </p>
-      <Button onClick={onRetry} className="mt-5">
-        <RefreshCw className="size-4" aria-hidden="true" />
-        Try again
-      </Button>
-    </Card>
+      <button
+        type="button"
+        onClick={() => onSort(field)}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1 rounded-[4px] outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-brand",
+          active && "text-ink"
+        )}
+      >
+        {label}
+        {active ? (
+          state.dir === "asc" ? <ArrowUp className="size-3" aria-hidden="true" /> : <ArrowDown className="size-3" aria-hidden="true" />
+        ) : null}
+      </button>
+    </th>
   );
 }
 
 export function TicketQueueView() {
   const router = useRouter();
-  const load = useCallback(() => fetchAllTickets(), []);
-  const { data, error, loading, refetch } = useApi(load);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const state = useMemo(() => readState(new URLSearchParams(searchParams.toString())), [searchParams]);
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
-  const [priorityFilter, setPriorityFilter] =
-    useState<PriorityFilter>("ALL");
-  const [slaFilter, setSlaFilter] = useState<SlaFilter>("ALL");
-  const [sort, setSort] = useState<SortOption>("newest");
+  const [draft, setDraft] = useState(state.q);
+  const [result, setResult] = useState<PageDto<TicketDto> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [agents, setAgents] = useState<UserDto[]>([]);
+  const [projects, setProjects] = useState<ProjectDto[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+  const openCreate = useCallback(() => setCreateOpen(true), []);
+  useNewTicketParam(openCreate);
 
-  const tickets = useMemo(() => data ?? [], [data]);
-
-  const sortedTickets = useMemo(() => {
-    const list = [...tickets];
-    if (sort === "due") {
-      list.sort(
-        (a, b) =>
-          dueTime(a) - dueTime(b) ||
-          parseDate(b.createdAt).getTime() - parseDate(a.createdAt).getTime()
-      );
-    } else if (sort === "priority") {
-      list.sort(
-        (a, b) =>
-          PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority] ||
-          dueTime(a) - dueTime(b)
-      );
-    } else {
-      list.sort(
-        (a, b) =>
-          parseDate(b.createdAt).getTime() - parseDate(a.createdAt).getTime()
-      );
-    }
-    return list;
-  }, [tickets, sort]);
-
-  const query = search.trim().toLowerCase();
-
-  const filtered = useMemo(
-    () =>
-      sortedTickets.filter((ticket) => {
-        const statusMatches =
-          statusFilter === "ALL" || ticket.status === statusFilter;
-        const priorityMatches =
-          priorityFilter === "ALL" || ticket.priority === priorityFilter;
-        return (
-          statusMatches &&
-          priorityMatches &&
-          matchesSla(ticket, slaFilter) &&
-          matchesSearch(ticket, query)
-        );
-      }),
-    [sortedTickets, statusFilter, priorityFilter, slaFilter, query]
+  const update = useCallback(
+    (patch: Partial<QueueState>) => {
+      const next = { ...state, page: 0, ...patch };
+      router.replace(`${pathname}${toQuery(next)}`, { scroll: false });
+    },
+    [pathname, router, state]
   );
 
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: tickets.length };
-    for (const status of STATUS_ORDER) {
-      counts[status] = tickets.filter(
-        (ticket) => ticket.status === status
-      ).length;
-    }
-    return counts;
-  }, [tickets]);
+  useEffect(() => setDraft(state.q), [state.q]);
 
-  const priorityCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: tickets.length };
-    for (const priority of PRIORITY_ORDER) {
-      counts[priority] = tickets.filter(
-        (ticket) => ticket.priority === priority
-      ).length;
-    }
-    return counts;
-  }, [tickets]);
+  useEffect(() => {
+    if (draft === state.q) return;
+    const timer = window.setTimeout(() => update({ q: draft }), 300);
+    return () => window.clearTimeout(timer);
+  }, [draft, state.q, update]);
 
-  const slaCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: tickets.length };
-    for (const option of SLA_OPTIONS) {
-      if (option.value === "ALL") continue;
-      counts[option.value] = tickets.filter((ticket) =>
-        matchesSla(ticket, option.value)
-      ).length;
-    }
-    return counts;
-  }, [tickets]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    searchTickets(toSearch(state))
+      .then((page) => {
+        if (!active) return;
+        setResult(page);
+        setError(null);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(getApiErrorMessage(reason, "We couldn’t load the queue."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [state, reloadKey]);
 
-  const hasFilters =
-    Boolean(query) ||
-    statusFilter !== "ALL" ||
-    priorityFilter !== "ALL" ||
-    slaFilter !== "ALL";
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchAgents(), fetchProjects()])
+      .then(([agentList, projectList]) => {
+        if (!active) return;
+        setAgents(agentList);
+        setProjects(projectList);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(getApiErrorMessage(reason, "We couldn’t load the filter options."));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const clearFilters = () => {
-    setSearch("");
-    setStatusFilter("ALL");
-    setPriorityFilter("ALL");
-    setSlaFilter("ALL");
+  const onSort = (field: SortField) => {
+    const dir = state.sort === field ? (state.dir === "asc" ? "desc" : "asc") : field === "dueAt" ? "asc" : "desc";
+    update({ sort: field, dir });
   };
 
-  const openTicket = (id: number) => {
-    router.push(`/AllTickets/${id}`);
-  };
-
-  const handleCreated = () => {
-    setCreateOpen(false);
-    refetch();
-  };
-
-  const header = (
-    <SectionHeader
-      title="Ticket queue"
-      description={
-        `${formatNumber(filtered.length)} of ${formatNumber(
-          tickets.length
-        )} ${pluralize(tickets.length, "ticket")} shown.`
-      }
-      action={
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="size-4" aria-hidden="true" />
-          New ticket
-        </Button>
-      }
-    />
-  );
+  const filtered = Boolean(state.q || state.priority || state.assignee || state.projectId || state.view !== DEFAULTS.view || state.page > 0);
+  const tickets = result?.content ?? [];
+  const total = result?.totalElements ?? 0;
+  const from = total === 0 ? 0 : state.page * PAGE_SIZE + 1;
+  const to = Math.min(total, (state.page + 1) * PAGE_SIZE);
 
   return (
     <div className="space-y-4">
-      {header}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-title text-ink">Tickets</h1>
+          <p className="mt-1 text-[14px] text-body" aria-live="polite">
+            {result ? `${formatNumber(total)} ${total === 1 ? "ticket" : "tickets"} match` : "Loading the queue…"}
+          </p>
+        </div>
+        <Button onClick={openCreate}>
+          <Plus className="size-4" aria-hidden="true" />
+          New ticket
+        </Button>
+      </div>
 
-      {loading && !data ? (
-        <QueueSkeleton />
-      ) : error && !data ? (
-        <QueueError message={error} onRetry={refetch} />
-      ) : (
-        <>
-          {error ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-inner border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] text-danger"
+      <div role="tablist" aria-label="Ticket status" className="flex gap-1 overflow-x-auto border-b border-line">
+        {VIEWS.map((view) => {
+          const selected = state.view === view.value;
+          return (
+            <button
+              key={view.value}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => update({ view: view.value })}
+              className={cn(
+                "relative -mb-px shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                selected ? "border-brand text-ink" : "border-transparent text-faint hover:text-ink"
+              )}
             >
-              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                Some tickets may be out of date. {error}
-              </span>
-              <Button variant="ghost" size="sm" onClick={refetch}>
-                <RefreshCw className="size-4" aria-hidden="true" />
-                Retry
-              </Button>
-            </div>
-          ) : null}
+              {view.label}
+            </button>
+          );
+        })}
+      </div>
 
-          <Card className="p-4 sm:p-5">
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <SearchInput
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search title, description, assignee…"
-                  aria-label="Search tickets"
-                  className="w-full sm:max-w-sm"
-                />
-                {hasFilters ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearFilters}
-                    className="self-start sm:self-auto"
-                  >
-                    <FilterX className="size-4" aria-hidden="true" />
-                    Clear filters
-                  </Button>
-                ) : null}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_160px_180px_180px]">
+        <label className="relative block">
+          <span className="sr-only">Search tickets</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+          <input
+            type="search"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Search title, description or #id"
+            maxLength={200}
+            className={cn(selectClass, "cursor-text pl-9")}
+          />
+        </label>
+        <select aria-label="Priority" value={state.priority} onChange={(event) => update({ priority: event.target.value as TicketPriority | "" })} className={selectClass}>
+          <option value="">Any priority</option>
+          {[...PRIORITY_ORDER].reverse().map((priority) => (
+            <option key={priority} value={priority}>{PRIORITY_LABEL[priority]}</option>
+          ))}
+        </select>
+        <select aria-label="Assignee" value={state.assignee} onChange={(event) => update({ assignee: event.target.value })} className={selectClass}>
+          <option value="">Anyone</option>
+          <option value="me">Assigned to me</option>
+          <option value="none">Unassigned</option>
+          {agents.map((agent) => (
+            <option key={agent.id} value={String(agent.id)}>{agent.username}</option>
+          ))}
+        </select>
+        <select aria-label="Project" value={state.projectId} onChange={(event) => update({ projectId: event.target.value })} className={selectClass}>
+          <option value="">All projects</option>
+          {projects.map((project) => (
+            <option key={project.id} value={String(project.id)}>{project.name}</option>
+          ))}
+        </select>
+      </div>
+
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-field border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger-ink">
+          {error}
+          <Button size="sm" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
+        </div>
+      ) : null}
+
+      <Card className={cn("overflow-hidden transition-opacity", loading && result ? "opacity-60" : "opacity-100")}>
+        {!result && loading ? (
+          <div role="status" aria-label="Loading tickets" className="divide-y divide-line">
+            {Array.from({ length: 8 }, (_, index) => (
+              <div key={index} className="flex items-center gap-4 px-4 py-3.5">
+                <Skeleton className="h-3 w-10" />
+                <Skeleton className="h-3 flex-1" />
+                <Skeleton className="h-5 w-20" />
               </div>
-
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
-                    Status
-                  </span>
-                  <Segmented
-                    ariaLabel="Filter by status"
-                    value={statusFilter}
-                    onChange={setStatusFilter}
-                    options={STATUS_OPTIONS.map((option) => ({
-                      ...option,
-                      count: statusCounts[option.value] ?? 0,
-                    }))}
-                    className="max-w-full flex-wrap"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
-                    Priority
-                  </span>
-                  <Segmented
-                    ariaLabel="Filter by priority"
-                    value={priorityFilter}
-                    onChange={setPriorityFilter}
-                    options={PRIORITY_OPTIONS.map((option) => ({
-                      ...option,
-                      count: priorityCounts[option.value] ?? 0,
-                    }))}
-                    className="max-w-full flex-wrap"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
-                    SLA
-                  </span>
-                  <Segmented
-                    ariaLabel="Filter by SLA state"
-                    value={slaFilter}
-                    onChange={setSlaFilter}
-                    options={SLA_OPTIONS.map((option) => ({
-                      ...option,
-                      count: slaCounts[option.value] ?? 0,
-                    }))}
-                    className="max-w-full flex-wrap"
-                  />
-                  <div className="flex items-center gap-2 sm:ml-auto">
-                    <label
-                      htmlFor="queue-sort"
-                      className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint"
-                    >
-                      Sort
-                    </label>
-                    <select
-                      id="queue-sort"
-                      value={sort}
-                      onChange={(event) =>
-                        setSort(event.target.value as SortOption)
-                      }
-                      className="h-8 rounded-field border border-line bg-surface px-2.5 text-[12px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:border-brand focus:ring-4 focus:ring-brand/10"
-                    >
-                      {SORT_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="overflow-hidden">
-            {filtered.length === 0 ? (
-              <EmptyState
-                icon={Ticket}
-                title={
-                  hasFilters
-                    ? "No tickets match these filters"
-                    : "No tickets yet"
-                }
-                description={
-                  hasFilters
-                    ? "Try a different search, or clear the filters to see the whole queue."
-                    : "When someone raises a ticket it will land here, ready to triage."
-                }
-                action={
-                  hasFilters ? (
-                    <Button variant="secondary" size="sm" onClick={clearFilters}>
-                      <FilterX className="size-4" aria-hidden="true" />
-                      Clear filters
-                    </Button>
-                  ) : (
-                    <Button size="sm" onClick={() => setCreateOpen(true)}>
-                      <Plus className="size-4" aria-hidden="true" />
-                      New ticket
-                    </Button>
-                  )
-                }
-              />
-            ) : (
-              <>
-                <div className="hidden px-2 md:block">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent">
-                        <TableHead className="pl-4">Ticket</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Priority</TableHead>
-                        <TableHead>Assignee</TableHead>
-                        <TableHead className="pr-4 text-right">
-                          Updated
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filtered.map((ticket) => (
-                        <TableRow
-                          key={ticket.id}
-                          role="link"
-                          tabIndex={0}
-                          aria-label={`Open ticket #${ticket.id}: ${ticket.title}`}
-                          onClick={() => openTicket(ticket.id)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              openTicket(ticket.id);
-                            }
-                          }}
-                          className="cursor-pointer focus-visible:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+            ))}
+          </div>
+        ) : tickets.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title={filtered ? "No tickets match these filters" : "No tickets yet"}
+            description={filtered ? "Try a different search or widen the filters." : "New requests from customers will land here."}
+            action={
+              filtered ? (
+                <Button variant="secondary" size="sm" onClick={() => router.replace(pathname, { scroll: false })}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <table className="w-full border-collapse text-left [&_td:not(:nth-child(2))]:whitespace-nowrap [&_th]:whitespace-nowrap">
+                <thead className="border-b border-line bg-sunken/50">
+                  <tr>
+                    <th scope="col" className="w-16 py-2.5 pl-4 pr-2 text-left text-[12px] font-medium text-faint">#</th>
+                    <th scope="col" className="w-full px-3 py-2.5 text-left text-[12px] font-medium text-faint">Ticket</th>
+                    <th scope="col" className="px-3 py-2.5 text-left text-[12px] font-medium text-faint">Status</th>
+                    <SortHeader field="priority" label="Priority" state={state} onSort={onSort} />
+                    <SortHeader field="dueAt" label="Due" state={state} onSort={onSort} />
+                    <th scope="col" className="hidden px-3 py-2.5 text-left text-[12px] font-medium text-faint lg:table-cell">Assignee</th>
+                    <SortHeader field="updatedAt" label="Updated" state={state} onSort={onSort} className="hidden pr-4 xl:table-cell" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {tickets.map((ticket) => (
+                    <tr key={ticket.id} className="group relative border-b border-line/70 last:border-0 hover:bg-sunken/50">
+                      <td className="py-3 pl-4 pr-2 font-mono text-[12px] text-faint">{ticket.id}</td>
+                      <td className="max-w-0 px-3 py-3">
+                        <Link
+                          href={ticketRoute(ticket.id)}
+                          className="block truncate text-[14px] font-medium text-ink outline-none after:absolute after:inset-0 focus-visible:underline"
                         >
-                          <TableCell className="max-w-[320px] pl-4 lg:max-w-[440px]">
-                            <p
-                              className="truncate text-[13px] font-semibold text-ink"
-                              title={ticket.title}
-                            >
-                              {ticket.title}
-                            </p>
-                            <p className="mt-0.5 truncate text-[11px] text-faint">
-                              #{ticket.id} · {ticket.projectName}
-                            </p>
-                          </TableCell>
-                          <TableCell>
-                            <StatusPill status={ticket.status} />
-                          </TableCell>
-                          <TableCell>
-                            <PriorityPill priority={ticket.priority} />
-                          </TableCell>
-                          <TableCell>
-                            {ticket.assignedToName ? (
-                              <span className="flex items-center gap-2">
-                                <Avatar
-                                  name={ticket.assignedToName}
-                                  size="sm"
-                                  className="ring-0"
-                                />
-                                <span className="max-w-[120px] truncate text-[12px] text-body">
-                                  {ticket.assignedToName}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="text-[12px] text-faint">
-                                Unassigned
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap pr-4 text-right text-[12px] text-faint">
-                            {relativeTime(ticket.updatedAt)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-
-                <ul className="divide-y divide-line/70 md:hidden">
-                  {filtered.map((ticket) => (
-                    <li key={ticket.id}>
-                      <Link
-                        href={`/AllTickets/${ticket.id}`}
-                        className="block px-5 py-4 outline-none transition-colors hover:bg-sunken/50 focus-visible:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p
-                              className="truncate text-[13px] font-semibold text-ink"
-                              title={ticket.title}
-                            >
-                              {ticket.title}
-                            </p>
-                            <p className="mt-0.5 truncate text-[11px] text-faint">
-                              #{ticket.id} · {ticket.projectName}
-                            </p>
-                          </div>
-                          <span className="shrink-0 text-[11px] text-faint">
-                            {relativeTime(ticket.updatedAt)}
-                          </span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <StatusPill status={ticket.status} />
-                          <PriorityPill priority={ticket.priority} />
-                          <span className="ml-auto max-w-[130px] truncate text-[11px] text-faint">
-                            {ticket.assignedToName ?? "Unassigned"}
-                          </span>
-                        </div>
-                      </Link>
-                    </li>
+                          {ticket.title}
+                        </Link>
+                        <p className="truncate text-[12px] text-faint">
+                          {ticket.createdByName} · {ticket.projectName}
+                        </p>
+                      </td>
+                      <td className="px-3 py-3"><StatusPill status={ticket.status} /></td>
+                      <td className="px-3 py-3"><PriorityPill priority={ticket.priority} /></td>
+                      <td className="px-3 py-3">
+                        <SlaDue dueAt={ticket.resolutionDueAt} state={ticket.slaState} resolved={ticket.status === "FINISHED"} />
+                      </td>
+                      <td className="hidden px-3 py-3 text-[13px] lg:table-cell">
+                        {ticket.assignedToName ? (
+                          <span className="text-body">{ticket.assignedToName}</span>
+                        ) : (
+                          <span className="text-brand-ink">Unassigned</span>
+                        )}
+                      </td>
+                      <td className="hidden py-3 pl-3 pr-4 text-[12px] text-faint xl:table-cell">{relativeTime(ticket.updatedAt)}</td>
+                    </tr>
                   ))}
-                </ul>
-              </>
-            )}
-          </Card>
-        </>
-      )}
+                </tbody>
+              </table>
+            </div>
+
+            <ul className="divide-y divide-line md:hidden">
+              {tickets.map((ticket) => (
+                <li key={ticket.id}>
+                  <Link href={ticketRoute(ticket.id)} className="block px-4 py-3 outline-none hover:bg-sunken/50 focus-visible:bg-sunken">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[12px] text-faint">#{ticket.id}</span>
+                      <StatusPill status={ticket.status} />
+                      <PriorityPill priority={ticket.priority} className="ml-auto" />
+                    </div>
+                    <p className="mt-1.5 line-clamp-2 text-[14px] font-medium text-ink">{ticket.title}</p>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[12px] text-faint">
+                      <span className="truncate">{ticket.assignedToName ?? "Unassigned"} · {ticket.projectName}</span>
+                      <SlaDue dueAt={ticket.resolutionDueAt} state={ticket.slaState} resolved={ticket.status === "FINISHED"} />
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-[13px] text-faint">
+              <span className="tabular">
+                {formatNumber(from)}–{formatNumber(to)} of {formatNumber(total)}
+              </span>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Previous page"
+                  disabled={state.page === 0 || loading}
+                  onClick={() => update({ page: state.page - 1 })}
+                >
+                  <ChevronLeft aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Next page"
+                  disabled={!result || state.page + 1 >= result.totalPages || loading}
+                  onClick={() => update({ page: state.page + 1 })}
+                >
+                  <ChevronRight aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </Card>
 
       {createOpen ? (
         <CreateTicketModal
           open={createOpen}
           onOpenChange={setCreateOpen}
-          onCreated={handleCreated}
+          onCreated={(ticket) => {
+            setCreateOpen(false);
+            router.push(ticketRoute(ticket.id));
+          }}
         />
       ) : null}
     </div>

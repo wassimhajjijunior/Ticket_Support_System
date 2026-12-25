@@ -21,13 +21,14 @@ import {
   Skeleton,
   StatusPill,
 } from "@/components/ui/kit";
-import { SlaBadge, SlaDue } from "@/components/sla/SlaBadge";
 import { CreateTicketModal } from "@/components/tickets/CreateTicketModal";
 import { fetchComments, fetchMyTickets } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
 import { formatNumber, parseDate, pluralize, relativeTime } from "@/lib/format";
 import type { CommentDto, TicketDto } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { ticketRoute } from "@/lib/routes";
+import { useNewTicketParam } from "@/lib/use-new-ticket-param";
 
 interface TicketActivity {
   ticket: TicketDto;
@@ -75,16 +76,15 @@ function TicketCard({
 }) {
   return (
     <Link
-      href={`/AllTickets/${ticket.id}`}
+      href={ticketRoute(ticket.id)}
       aria-label={`Open ticket #${ticket.id}: ${ticket.title}`}
       className="group block h-full rounded-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <Card className="flex h-full flex-col p-4 transition-[box-shadow,transform] duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lift sm:p-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusPill status={ticket.status} />
-          <SlaBadge state={ticket.slaState} />
           {needsReply ? (
-            <span className="ml-auto inline-flex items-center gap-1 rounded-pill bg-warning-soft px-2.5 py-1 text-[11px] font-semibold leading-none text-warning">
+            <span className="ml-auto inline-flex items-center gap-1 rounded-[6px] bg-warning-soft px-2 py-1 text-[12px] font-medium leading-none text-warning-ink">
               <MessageCircle className="size-3" aria-hidden="true" />
               Your reply
             </span>
@@ -104,10 +104,6 @@ function TicketCard({
         <div className="mt-auto pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <PriorityPill priority={ticket.priority} />
-            <SlaDue
-              dueAt={ticket.resolutionDueAt}
-              state={ticket.slaState}
-            />
           </div>
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/70 pt-3">
             <span className="flex min-w-0 items-center gap-2">
@@ -137,6 +133,8 @@ function TicketCard({
 export function MyTicketsView() {
   const { user } = useCurrentUser();
   const [createOpen, setCreateOpen] = useState(false);
+  const openCreate = useCallback(() => setCreateOpen(true), []);
+  useNewTicketParam(openCreate);
 
   const load = useCallback(async (): Promise<MyTicketsData> => {
     const tickets = await fetchMyTickets();
@@ -204,7 +202,7 @@ export function MyTicketsView() {
       title="My tickets"
       description={
         data
-          ? `${formatNumber(openCount)} open of ${formatNumber(items.length)} ${pluralize(items.length, "ticket")}. We’ll ping you when an agent replies.`
+          ? `${formatNumber(openCount)} open of ${formatNumber(items.length)} ${pluralize(items.length, "ticket")}. Tickets that need your answer are marked “Your reply”.`
           : "Everything you’ve raised, in one place."
       }
       action={

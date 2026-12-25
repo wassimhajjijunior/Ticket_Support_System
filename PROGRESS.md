@@ -347,6 +347,128 @@ Blocked: none.
 
 Next: Day 4 — Terraform (needs the AWS-account decision) or observability if AWS is still unavailable.
 
+## 2026-12-24 — v3 platform, M1: security + multi-tenancy (branch `feat/v3-platform`)
+
+Plan: M1–M7 (multi-tenant SaaS, landing + live demo, AWS ECS on demand). Decisions: sign-up creates
+the visitor's own workspace; AWS runs on demand inside the $100 credit.
+
+Why: the audit proved a plain USER could read, comment on, edit, reassign, close and archive another
+user's ticket and list every user (10/10 cross-user calls succeeded). `/v3/api-docs` returned 500.
+Login had no brute-force limit (15 bad attempts → 15 × 401).
+
+Done:
+- Dependencies (commit `c857cc2`): Spring Boot 3.5.16, Tomcat 10.1.63 (clears CVE-2026-65182; its
+  `.trivyignore` entry removed), springdoc 2.8.17 (api-docs 500 → 200, `OpenApiDocsIT`).
+- `V3__organizations.sql`:
+  - workspaces, `organization_id` on 7 tables (backfilled to workspace 1 `demo`)
+  - per-workspace uniques for project names and SLA priorities
+  - 4 composite same-workspace FKs
+- Hibernate `@TenantId` + `TenantResolver` (fails closed with `-1` when no user is logged in) +
+  `SystemTenant` (`REQUIRES_NEW`) for login, sign-up and seeding.
+- `TicketAccess.readable()`: one ownership check for every ticket route. Another user's ticket returns
+  404; staff-only actions return 403.
+- `POST /auth/signup-workspace`, `GET /org/current`, `GET /public/org/{slug}`, `orgSlug` on register.
+- Login limiter: 5 failures / username+IP / 15 min → 429 + `Retry-After`.
+- Docs: `docs/api-contract.md` (access column, workspaces, 404/403/429), book ch03 +
+  `book/interview/security.md`.
+
+Verified:
+- `./mvnw -B -ntp clean verify` → BUILD SUCCESS, **10 unit + 68 IT**, 0 failures (49 s).
+- Upgrade on real PostgreSQL 16 (throwaway container), old build → new build:
+  - V3 applied in **0.19 s**; old logins, tickets, comments, events and rating intact
+  - a new workspace sees 0 tickets and gets 404 on the old one
+  - psql: a cross-workspace comment is rejected by `fk_comments_ticket_same_org`, and a project
+    without a workspace is rejected by NOT NULL
+
+Surprised: the frontend register page now fails, because `orgSlug` is required. It gets fixed in M3
+(the portal page `/p/[slug]` sends it).
+
+Tech debt noted: 1 h JWT without refresh/revocation; sequential ticket ids; in-memory limiter
+(per replica); `tickets.user_id/assigned_to_id` same-workspace is app-enforced, not FK-enforced.
+Behind CloudFront, the limiter sees the edge IP until M5 reads `CloudFront-Viewer-Address`.
+
+Next: M2 — demo mode (`demo` profile, seeded workspace, `POST /auth/demo`, nightly reset) and
+paginated `GET /ticket/search`.
+
+## 2026-12-25 — v3 platform, M2: live demo + paginated search
+
+Done:
+- `SystemTenant.callAs(workspace)` (commit `7449285`): a job runs *as* one workspace, so the ORM
+  cannot reach another one.
+- `livedemo/` package, active with the `demo` profile:
+  - `DemoDataSeeder`: 10 fictional accounts and 40 tickets over 30 days, generated from a fixed
+    random seed, so every reset tells the same story relative to "now". Scripted moments per role:
+    an SLA at risk and a breach in demo.agent's queue, a resolved ticket waiting for
+    demo.customer's rating, a reopened ticket, a live conversation with an internal note.
+  - Nightly reset with three fences: it runs as the demo workspace, each delete names the
+    workspace, and it refuses to run if a non-demo account opened a ticket there. Users are
+    never deleted.
+  - `POST /auth/demo {role}`: the demo accounts have random passwords, so this is the only
+    way in, and it checks the account really belongs to the demo workspace.
+  - `DemoGuard` (only when `app.demo.enabled`): blocks account edits/creation, hard delete and
+    registering into the demo workspace.
+- `GET /ticket/search`: Criteria query with filters, paging and a stable `PageDto`. Priority
+  sorts by severity through a CASE expression (priority is stored as text, so alphabetical
+  order would put HIGH before URGENT).
+- `Ticket.prePersist` keeps a preset `updatedAt` (needed for backdated seed data; same result
+  for normal tickets).
+
+Verified:
+- `./mvnw -B -ntp clean verify` → BUILD SUCCESS, 10 unit + 85 IT (`DemoModeIT` 7,
+  `TicketSearchIT` 8, plus the `/auth/demo` 404 outside the demo profile).
+- Real PostgreSQL 16 smoke test (throwaway container, `SPRING_PROFILES_ACTIVE=demo`):
+  - "Live demo workspace seeded"; stats total 39, unassigned 2, OPEN 4 / EXECUTED 10 / FINISHED 25
+  - demo login works; `q=reset` finds the password-reset ticket
+  - priority sort returns URGENT → HIGH → MEDIUM → LOW; a customer calling search gets 403
+- Context startup is 23 s on today's machine on **both** this branch and the previous commit
+  (checked in a worktree), so the slower suite (2:50) is the machine, not M2.
+
+Surprised (both found only on real PostgreSQL, never by H2):
+1. **First boot crashed** with `uq_sla_policies_org_priority`: on a migrated database,
+   workspace 1 already holds the V2 SLA policies. Fixed: projects and policies are
+   find-or-create. Regression test
+   `DemoModeIT.firstBootOnAMigratedDatabaseReusesExistingPoliciesAndProjects`.
+2. **Pre-existing bug, open:** `@Lob` on `Ticket.description` and `Comment.content` makes
+   Hibernate store the text as PostgreSQL large objects. The column holds only the object id
+   (`16742`). The app reads it back fine, but SQL sees numbers: description search finds
+   nothing, reports and psql can't read the text, and deleted rows (including the nightly
+   demo reset) leave orphaned large objects behind. The fix needs a data migration, so it
+   waits for Wassim's decision.
+
+Next: decide the `@Lob` fix, then M3 (frontend: landing, sign-up, demo buttons, redesign).
+
+## 2026-12-25 — Large-object fix (V4), approved by Wassim (option A)
+
+Done:
+- `@Lob` removed from `Ticket.description` and `Comment.content`; they stay `TEXT` columns.
+- `V4__large_objects_to_text.sql` moves the text back into the columns and unlinks the
+  large objects. A value counts as a large-object id only if three things hold: it is all
+  digits, it fits in an oid (nested `CASE`, because PostgreSQL does not promise the order of
+  `AND`), and that large object exists.
+- Removed the search workaround (`.as(String.class)`); the description search is plain again.
+- `scripts/try-demo.ps1`: a hands-on walkthrough of the demo API with the expected result
+  printed on each line.
+
+Verified on PostgreSQL 16 (throwaway container), old build → new build:
+- Old build: 141 large objects, and all 40 descriptions and 98 comments stored as ids. One
+  extra object came from an update: Hibernate rewrites a `@Lob` as a *new* object on every
+  update, so the leak also happened on edits, not only on deletes.
+- Planted plain-text rows `'7'`, `'9999999999'`, `'123456789012'` and a sentence.
+- New build: `version "4 - large objects to text"` applied in 0.089 s.
+  - all text back, including `Hélène`, `Ça`, `🚀`
+  - the planted rows untouched
+  - 5 large objects left, exactly the orphans no row points to
+- After the upgrade: `q=Helene` finds ticket 6 through its description, and `q=MARCHE`
+  finds ticket 41. A new ticket and comment are stored as text, and the large-object
+  count stays at 5.
+- `./mvnw -B -ntp clean verify` → BUILD SUCCESS, 10 unit + 85 IT.
+
+Not done on purpose: the 5 leftover orphans (and any on your local database) are not
+deleted by V4. A migration should only delete what it can attribute. `vacuumlo` can clear
+them by hand if you want.
+
+Next: M3 (frontend: landing, sign-up, demo buttons, redesign).
+
 ## Failed approaches
 
 (none yet)

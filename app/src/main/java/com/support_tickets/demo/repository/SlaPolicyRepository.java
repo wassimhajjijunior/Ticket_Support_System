@@ -12,4 +12,7 @@ import com.support_tickets.demo.entity.SlaPolicy;
 public interface SlaPolicyRepository extends JpaRepository<SlaPolicy, Long> {
 
 	Optional<SlaPolicy> findByPriority(Priority priority);
+
+	/** For system-scoped code, where the tenant filter is off and priority alone is ambiguous. */
+	Optional<SlaPolicy> findByOrganizationIdAndPriority(Long organizationId, Priority priority);
 }

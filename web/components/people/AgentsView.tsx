@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Headset,
   RefreshCw,
+  UserPlus,
 } from "lucide-react";
 
 import {
@@ -19,7 +20,9 @@ import { fetchAgents, fetchAllTickets } from "@/lib/api";
 import { formatNumber, percent, pluralize } from "@/lib/format";
 import { type TicketDto, type UserDto } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { useCurrentUser } from "@/lib/current-user";
 
+import { AddTeammateModal } from "./AddTeammateModal";
 import { RoleBadge } from "./RoleBadge";
 
 interface AgentsData {
@@ -77,6 +80,8 @@ export function AgentsView() {
   }, []);
 
   const { data, error, loading, refetch } = useApi(load);
+  const { user } = useCurrentUser();
+  const [addOpen, setAddOpen] = useState(false);
 
   const agents = useMemo(() => data?.agents ?? [], [data]);
   const tickets = useMemo(() => data?.tickets ?? [], [data]);
@@ -106,7 +111,16 @@ export function AgentsView() {
                 "ticket"
               )}.`
         }
+        action={
+          user?.role === "ADMIN" ? (
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <UserPlus className="size-4" aria-hidden="true" />
+              Add teammate
+            </Button>
+          ) : undefined
+        }
       />
+      <AddTeammateModal open={addOpen} onOpenChange={setAddOpen} onCreated={refetch} />
 
       {loading && !data ? (
         <AgentsSkeleton />

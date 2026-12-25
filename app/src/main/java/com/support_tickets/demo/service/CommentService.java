@@ -16,7 +16,6 @@ import com.support_tickets.demo.entity.Ticket;
 import com.support_tickets.demo.entity.TicketEventType;
 import com.support_tickets.demo.entity.User;
 import com.support_tickets.demo.exception.BadRequestException;
-import com.support_tickets.demo.exception.EntityNotFoundException;
 import com.support_tickets.demo.mapper.CommentMapper;
 import com.support_tickets.demo.repository.CommentRepository;
 import com.support_tickets.demo.repository.TicketRepository;
@@ -30,24 +29,26 @@ public class CommentService {
 	private final CommentMapper commentMapper;
 	private final SecurityUtil securityUtil;
 	private final TicketEventService ticketEventService;
+	private final TicketAccess ticketAccess;
 
 	public CommentService(CommentRepository commentRepository,
 			TicketRepository ticketRepository,
 			CommentMapper commentMapper,
 			SecurityUtil securityUtil,
-			TicketEventService ticketEventService) {
+			TicketEventService ticketEventService,
+			TicketAccess ticketAccess) {
 		this.commentRepository = commentRepository;
 		this.ticketRepository = ticketRepository;
 		this.commentMapper = commentMapper;
 		this.securityUtil = securityUtil;
 		this.ticketEventService = ticketEventService;
+		this.ticketAccess = ticketAccess;
 	}
 
 	@Transactional(readOnly = true)
 	public List<CommentDto> listForTicket(Long ticketId) {
-		Ticket ticket = ticketRepository.findById(ticketId)
-				.orElseThrow(() -> new EntityNotFoundException("Ticket " + ticketId + " not found"));
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(ticketId, caller);
 
 		boolean hideInternal = caller.getRole() == Role.USER
 				|| (ticket.getCreatedBy() != null && ticket.getCreatedBy().getId().equals(caller.getId()));
@@ -61,9 +62,8 @@ public class CommentService {
 
 	@Transactional
 	public CommentDto addComment(Long ticketId, CommentCreateDto dto) {
-		Ticket ticket = ticketRepository.findById(ticketId)
-				.orElseThrow(() -> new EntityNotFoundException("Ticket " + ticketId + " not found"));
 		User author = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(ticketId, author);
 
 		String content = dto.getContent() != null ? dto.getContent().trim() : "";
 		if (content.isEmpty()) {

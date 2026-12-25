@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react";
 
 import { Button, Card } from "@/components/ui/kit";
+import { ROUTES } from "@/lib/routes";
 
 export default function ErrorBoundary({
   error,
@@ -36,7 +37,7 @@ export default function ErrorBoundary({
             Try again
           </Button>
           <Button asChild variant="secondary">
-            <Link href="/">
+            <Link href={ROUTES.app}>
               <ArrowLeft className="size-4" aria-hidden="true" />
               Dashboard
             </Link>

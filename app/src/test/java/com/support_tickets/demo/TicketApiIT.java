@@ -76,7 +76,7 @@ class TicketApiIT extends ApiTestSupport {
 		long id = createTicketId(token, "Needs status", project.getId());
 
 		mockMvc.perform(patch("/ticket/" + id + "/status")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"status\":\"EXECUTED\"}"))
 				.andExpect(status().isOk())
@@ -91,7 +91,7 @@ class TicketApiIT extends ApiTestSupport {
 		long id = createTicketId(token, "Bad status", project.getId());
 
 		mockMvc.perform(patch("/ticket/" + id + "/status")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"status\":\"DONE\"}"))
 				.andExpect(status().isBadRequest())
@@ -107,7 +107,7 @@ class TicketApiIT extends ApiTestSupport {
 		User agent = createUserEntity(unique("agent"), Role.AGENT);
 
 		mockMvc.perform(patch("/ticket/" + id + "/assign")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"assigneeId\":" + agent.getId() + "}"))
 				.andExpect(status().isOk())
@@ -115,7 +115,7 @@ class TicketApiIT extends ApiTestSupport {
 				.andExpect(jsonPath("$.assignedToName").value(agent.getUsername()));
 
 		mockMvc.perform(patch("/ticket/" + id + "/assign")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"assigneeId\":null}"))
 				.andExpect(status().isOk())
@@ -131,7 +131,7 @@ class TicketApiIT extends ApiTestSupport {
 		User plainUser = createUserEntity(unique("plain"), Role.USER);
 
 		mockMvc.perform(patch("/ticket/" + id + "/assign")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"assigneeId\":" + plainUser.getId() + "}"))
 				.andExpect(status().isBadRequest())
@@ -145,7 +145,7 @@ class TicketApiIT extends ApiTestSupport {
 		long id = createTicketId(token, "Assign to ghost", project.getId());
 
 		mockMvc.perform(patch("/ticket/" + id + "/assign")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"assigneeId\":9999999}"))
 				.andExpect(status().isNotFound())
@@ -168,7 +168,7 @@ class TicketApiIT extends ApiTestSupport {
 				.andExpect(jsonPath("$.archived").value(true));
 
 		mockMvc.perform(get("/ticket/allTickets")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[?(@.id == " + id + ")]").isEmpty());
 
@@ -189,7 +189,7 @@ class TicketApiIT extends ApiTestSupport {
 		String agentToken = login(agent.getUsername());
 
 		mockMvc.perform(patch("/ticket/" + id + "/assign")
-						.header(HttpHeaders.AUTHORIZATION, bearer(creatorToken))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken()))
 						.contentType(JSON)
 						.content("{\"assigneeId\":" + agent.getId() + "}"))
 				.andExpect(status().isOk());
@@ -207,7 +207,7 @@ class TicketApiIT extends ApiTestSupport {
 		long id = createTicketId(token, "Listed ticket", project.getId());
 
 		mockMvc.perform(get("/ticket/allTickets")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$").isArray())
 				.andExpect(jsonPath("$[?(@.id == " + id + ")].projectName").exists())

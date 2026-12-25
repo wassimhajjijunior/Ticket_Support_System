@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ClientsView } from "@/components/people/ClientsView";
 
 export const metadata: Metadata = {
-  title: "Clients",
+  title: "People",
 };
 
 export default function Page() {

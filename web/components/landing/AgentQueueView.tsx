@@ -46,9 +46,13 @@ import {
 } from "@/lib/format";
 import type { TicketDto } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { ROUTES, ticketRoute } from "@/lib/routes";
+
+const RECENTLY_RESOLVED = 5;
 
 interface QueueData {
   queue: TicketDto[];
+  resolved: TicketDto[];
   unassigned: TicketDto[];
 }
 
@@ -117,7 +121,7 @@ function QueueRow({ ticket }: { ticket: TicketDto }) {
     <TableRow className="hover:bg-transparent">
       <TableCell className="max-w-[340px] pl-4 lg:max-w-[440px]">
         <Link
-          href={`/AllTickets/${ticket.id}`}
+          href={ticketRoute(ticket.id)}
           className="group block rounded-field outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand">
@@ -129,13 +133,13 @@ function QueueRow({ ticket }: { ticket: TicketDto }) {
         </Link>
       </TableCell>
       <TableCell>
-        <SlaBadge state={ticket.slaState} />
+        <SlaBadge resolved={ticket.status === "FINISHED"} state={ticket.slaState} />
       </TableCell>
       <TableCell>
         {met ? (
           <span className="text-[11px] text-faint">Target met</span>
         ) : (
-          <SlaDue dueAt={ticket.resolutionDueAt} state={ticket.slaState} />
+          <SlaDue resolved={ticket.status === "FINISHED"} dueAt={ticket.resolutionDueAt} state={ticket.slaState} />
         )}
       </TableCell>
       <TableCell className="hidden sm:table-cell">
@@ -147,7 +151,7 @@ function QueueRow({ ticket }: { ticket: TicketDto }) {
       <TableCell className="pr-4 text-right">
         <Button asChild variant="ghost" size="sm">
           <Link
-            href={`/AllTickets/${ticket.id}`}
+            href={ticketRoute(ticket.id)}
             aria-label={`Open ticket #${ticket.id}`}
           >
             Open
@@ -163,7 +167,7 @@ function QueueMobileRow({ ticket }: { ticket: TicketDto }) {
   return (
     <li className="px-5 py-4">
       <Link
-        href={`/AllTickets/${ticket.id}`}
+        href={ticketRoute(ticket.id)}
         className="block rounded-field outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <div className="flex items-start justify-between gap-3">
@@ -175,7 +179,7 @@ function QueueMobileRow({ ticket }: { ticket: TicketDto }) {
               #{ticket.id} · {ticket.projectName}
             </p>
           </div>
-          <SlaBadge state={ticket.slaState} />
+          <SlaBadge resolved={ticket.status === "FINISHED"} state={ticket.slaState} />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusPill status={ticket.status} />
@@ -183,7 +187,7 @@ function QueueMobileRow({ ticket }: { ticket: TicketDto }) {
           {ticket.slaState === "MET" ? (
             <span className="text-[11px] text-faint">Target met</span>
           ) : (
-            <SlaDue
+            <SlaDue resolved={ticket.status === "FINISHED"}
               dueAt={ticket.resolutionDueAt}
               state={ticket.slaState}
               className="ml-auto"
@@ -202,7 +206,11 @@ export function AgentQueueView() {
       fetchAllTickets(),
     ]);
     return {
-      queue: [...queue].sort(byDueThenId),
+      queue: queue.filter((ticket) => ticket.status !== "FINISHED").sort(byDueThenId),
+      resolved: queue
+        .filter((ticket) => ticket.status === "FINISHED")
+        .sort((a, b) => parseDate(b.updatedAt).getTime() - parseDate(a.updatedAt).getTime())
+        .slice(0, RECENTLY_RESOLVED),
       unassigned: all
         .filter(
           (ticket) =>
@@ -254,6 +262,7 @@ export function AgentQueueView() {
   };
 
   const queue = data?.queue ?? [];
+  const resolved = data?.resolved ?? [];
   const unassigned = data?.unassigned ?? [];
 
   return (
@@ -262,12 +271,12 @@ export function AgentQueueView() {
         title="My queue"
         description={
           data
-            ? `${formatNumber(queue.length)} ${pluralize(queue.length, "ticket")} assigned to you, soonest due first.`
+            ? `${formatNumber(queue.length)} open ${pluralize(queue.length, "ticket")} assigned to you, soonest due first.`
             : "Work assigned to you, ordered by SLA due date."
         }
         action={
           <Button asChild variant="secondary" size="sm">
-            <Link href="/AllTickets">
+            <Link href={ROUTES.tickets}>
               Full queue
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </Link>
@@ -372,6 +381,28 @@ export function AgentQueueView() {
                 </ul>
               </>
             )}
+            {resolved.length > 0 ? (
+              <details className="group border-t border-line">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-[13px] font-medium text-body outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-brand sm:px-6 [&::-webkit-details-marker]:hidden">
+                  Recently resolved by you
+                  <span className="text-faint transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+                </summary>
+                <ul className="divide-y divide-line/70 border-t border-line">
+                  {resolved.map((ticket) => (
+                    <li key={ticket.id}>
+                      <Link
+                        href={ticketRoute(ticket.id)}
+                        className="flex items-center gap-3 px-5 py-2.5 outline-none hover:bg-sunken/60 focus-visible:bg-sunken sm:px-6"
+                      >
+                        <span className="w-10 shrink-0 font-mono text-[12px] text-faint">#{ticket.id}</span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{ticket.title}</span>
+                        <SlaBadge resolved state={ticket.slaState} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </Card>
 
           <Card className="overflow-hidden">
@@ -402,7 +433,7 @@ export function AgentQueueView() {
                   >
                     <div className="min-w-0">
                       <Link
-                        href={`/AllTickets/${ticket.id}`}
+                        href={ticketRoute(ticket.id)}
                         className="block rounded-field text-[13px] font-semibold text-ink outline-none hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                       >
                         <span className="break-words">{ticket.title}</span>
@@ -410,7 +441,7 @@ export function AgentQueueView() {
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <PriorityPill priority={ticket.priority} />
                         <StatusPill status={ticket.status} />
-                        <SlaBadge state={ticket.slaState} />
+                        <SlaBadge resolved={ticket.status === "FINISHED"} state={ticket.slaState} />
                         <span className="text-[11px] text-faint">
                           #{ticket.id} · raised {relativeTime(ticket.createdAt)}
                         </span>

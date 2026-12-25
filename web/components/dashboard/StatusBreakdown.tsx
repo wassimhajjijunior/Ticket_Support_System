@@ -21,14 +21,14 @@ import {
 type View = "status" | "priority";
 
 const COLORS: Record<string, string> = {
-  OPEN: "#1b6be0",
-  PENDING: "#f79009",
-  EXECUTED: "#22c7bc",
-  FINISHED: "#12b76a",
-  LOW: "#8792a4",
-  MEDIUM: "#1b6be0",
-  HIGH: "#f79009",
-  URGENT: "#f04438",
+  OPEN: "var(--color-brand)",
+  PENDING: "var(--color-warning)",
+  EXECUTED: "var(--color-teal)",
+  FINISHED: "var(--color-success)",
+  LOW: "var(--color-faint)",
+  MEDIUM: "var(--color-brand)",
+  HIGH: "var(--color-warning)",
+  URGENT: "var(--color-danger)",
 };
 
 const VIEW_OPTIONS = [

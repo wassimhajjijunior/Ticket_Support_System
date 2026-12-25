@@ -159,11 +159,32 @@ export interface LoginResponse {
   token: string;
 }
 
+export interface OrgDto {
+  id: number;
+  name: string;
+  slug: string;
+  portalPath: string;
+}
+
+export interface PageDto<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PublicOrgDto {
+  name: string;
+  slug: string;
+}
+
 export interface RegisterPayload {
   username: string;
   email: string;
   password: string;
-  phone: string;
+  phone?: string;
+  orgSlug: string;
 }
 
 export interface CreateCommentPayload {
@@ -193,10 +214,11 @@ export interface ApiErrorBody {
   path?: string;
 }
 
+/** Workflow order: new, an agent is on it, waiting on the customer, done. */
 export const STATUS_ORDER: readonly TicketStatus[] = [
   "OPEN",
-  "PENDING",
   "EXECUTED",
+  "PENDING",
   "FINISHED",
 ] as const;
 
@@ -209,9 +231,9 @@ export const PRIORITY_ORDER: readonly TicketPriority[] = [
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   OPEN: "Open",
-  PENDING: "Pending",
-  EXECUTED: "Executed",
-  FINISHED: "Finished",
+  PENDING: "Waiting",
+  EXECUTED: "In progress",
+  FINISHED: "Resolved",
 };
 
 export const PRIORITY_LABEL: Record<TicketPriority, string> = {

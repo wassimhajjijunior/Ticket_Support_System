@@ -75,7 +75,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-medium outline-none transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
               active
                 ? "bg-surface text-ink shadow-soft"
                 : "text-faint hover:text-ink"
@@ -85,7 +85,7 @@ export function Segmented<T extends string>({
             {typeof option.count === "number" ? (
               <span
                 className={cn(
-                  "rounded-pill px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
+                  "rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
                   active ? "bg-sunken text-body" : "bg-line/70 text-faint"
                 )}
               >

@@ -125,21 +125,25 @@ class SlaApiIT extends ApiTestSupport {
 		long ticketId = json(createTicketWithPriority(userToken, "sla states", "URGENT", project.getId()))
 				.path("id").asLong();
 
-		Ticket ticket = ticketRepository.findById(ticketId).orElseThrow();
 		LocalDateTime now = LocalDateTime.now();
-		ticket.setCreatedAt(now.minusMinutes(3).minusSeconds(30));
-		ticket.setFirstResponseDueAt(now.plusSeconds(30));
-		ticket.setFirstRespondedAt(null);
-		ticketRepository.saveAndFlush(ticket);
+		asSystem(() -> {
+			Ticket ticket = ticketRepository.findById(ticketId).orElseThrow();
+			ticket.setCreatedAt(now.minusMinutes(3).minusSeconds(30));
+			ticket.setFirstResponseDueAt(now.plusSeconds(30));
+			ticket.setFirstRespondedAt(null);
+			return ticketRepository.saveAndFlush(ticket);
+		});
 
 		mockMvc.perform(get("/ticket/TicketDetails/" + ticketId)
 						.header(HttpHeaders.AUTHORIZATION, bearer(userToken)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.firstResponseSlaState").value("AT_RISK"));
 
-		Ticket breached = ticketRepository.findById(ticketId).orElseThrow();
-		breached.setFirstResponseDueAt(now.minusMinutes(1));
-		ticketRepository.saveAndFlush(breached);
+		asSystem(() -> {
+			Ticket breached = ticketRepository.findById(ticketId).orElseThrow();
+			breached.setFirstResponseDueAt(now.minusMinutes(1));
+			return ticketRepository.saveAndFlush(breached);
+		});
 
 		mockMvc.perform(get("/ticket/TicketDetails/" + ticketId)
 						.header(HttpHeaders.AUTHORIZATION, bearer(userToken)))
@@ -175,8 +179,11 @@ class SlaApiIT extends ApiTestSupport {
 
 	@Test
 	void ticketCreatedWithoutPolicyHasNoDueDates() throws Exception {
-		slaPolicyRepository.findByPriority(Priority.LOW).ifPresent(slaPolicyRepository::delete);
-		slaPolicyRepository.flush();
+		asSystem(() -> {
+			slaPolicyRepository.findByOrganizationIdAndPriority(testOrgId(), Priority.LOW)
+					.ifPresent(slaPolicyRepository::delete);
+			return null;
+		});
 
 		String userToken = registerAndLogin();
 		Project project = createProjectEntity();

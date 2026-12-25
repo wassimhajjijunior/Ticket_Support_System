@@ -1,5 +1,6 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import lombok.*;
 
 import java.util.List;
@@ -20,9 +21,13 @@ public class Ticket {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
+
 	private String title;
 
-	@Lob
+	/** Plain TEXT, no @Lob: on PostgreSQL @Lob String becomes a large object (see V4). */
 	@Column(columnDefinition = "TEXT")
 	private String description;
 
@@ -75,7 +80,9 @@ public class Ticket {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
-        updatedAt = LocalDateTime.now();
+        if (updatedAt == null) {
+            updatedAt = createdAt;
+        }
     }
 
     @PreUpdate

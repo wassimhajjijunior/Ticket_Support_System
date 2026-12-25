@@ -25,7 +25,7 @@ class StatsApiIT extends ApiTestSupport {
 		String token = registerAndLogin();
 
 		MvcResult result = mockMvc.perform(get("/ticket/stats")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.total").isNumber())
 				.andExpect(jsonPath("$.unassigned").isNumber())
@@ -54,7 +54,7 @@ class StatsApiIT extends ApiTestSupport {
 		String token = registerAndLogin();
 
 		JsonNode before = json(mockMvc.perform(get("/ticket/stats")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken())))
 				.andExpect(status().isOk())
 				.andReturn());
 
@@ -62,7 +62,7 @@ class StatsApiIT extends ApiTestSupport {
 		createTicketId(token, "Stats delta ticket", project.getId());
 
 		JsonNode after = json(mockMvc.perform(get("/ticket/stats")
-						.header(HttpHeaders.AUTHORIZATION, bearer(token)))
+						.header(HttpHeaders.AUTHORIZATION, bearer(staffToken())))
 				.andExpect(status().isOk())
 				.andReturn());
 

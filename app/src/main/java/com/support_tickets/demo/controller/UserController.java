@@ -30,6 +30,7 @@ public class UserController {
 	}
 
 	@GetMapping("/all")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<List<UserDto>> getAllUsers() {
 		return ResponseEntity.ok(userService.getAllUsers());
 	}
@@ -40,6 +41,7 @@ public class UserController {
 	}
 
 	@GetMapping("/agents")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<List<UserDto>> getAgents() {
 		return ResponseEntity.ok(userService.getAgents());
 	}

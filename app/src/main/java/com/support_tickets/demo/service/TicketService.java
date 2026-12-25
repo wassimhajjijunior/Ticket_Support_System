@@ -18,10 +18,12 @@ import com.support_tickets.demo.dto.DailyCountDto;
 import com.support_tickets.demo.dto.FeedbackCreateDto;
 import com.support_tickets.demo.dto.FeedbackDto;
 import com.support_tickets.demo.dto.FormTicketDto;
+import com.support_tickets.demo.dto.PageDto;
 import com.support_tickets.demo.dto.ReopenTicketDto;
 import com.support_tickets.demo.dto.StatsDto;
 import com.support_tickets.demo.dto.TicketDetailDto;
 import com.support_tickets.demo.dto.TicketEventDto;
+import com.support_tickets.demo.dto.TicketSearchRequest;
 import com.support_tickets.demo.entity.Priority;
 import com.support_tickets.demo.entity.Project;
 import com.support_tickets.demo.entity.Role;
@@ -38,9 +40,12 @@ import com.support_tickets.demo.mapper.TicketFormMapper;
 import com.support_tickets.demo.mapper.TicketMapper;
 import com.support_tickets.demo.repository.ProjectRepository;
 import com.support_tickets.demo.repository.TicketEventRepository;
+import com.support_tickets.demo.repository.TicketSearchQuery;
+import com.support_tickets.demo.repository.TicketSearchRepository;
 import com.support_tickets.demo.repository.TicketFeedbackRepository;
 import com.support_tickets.demo.repository.TicketRepository;
 import com.support_tickets.demo.repository.UserRepository;
+import com.support_tickets.demo.livedemo.DemoGuard;
 import com.support_tickets.demo.security.SecurityUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -63,6 +68,9 @@ public class TicketService implements TicketServiceInt {
 	private final TicketEventMapper ticketEventMapper;
 	private final TicketEventRepository ticketEventRepository;
 	private final TicketFeedbackRepository ticketFeedbackRepository;
+	private final TicketAccess ticketAccess;
+	private final DemoGuard demoGuard;
+	private final TicketSearchRepository ticketSearchRepository;
 
 	@Override
 	@Transactional
@@ -106,17 +114,27 @@ public class TicketService implements TicketServiceInt {
 		return ticketMapper.toDtoList(tickets, ratingsFor(tickets));
 	}
 
+	@Transactional(readOnly = true)
+	public PageDto<TicketDetailDto> searchTickets(TicketSearchRequest request) {
+		User caller = securityUtil.getCurrentUser();
+		ticketAccess.requireStaff(caller, "search the ticket queue");
+		TicketSearchQuery query = TicketSearchQuery.from(request, caller.getId());
+		TicketSearchRepository.Result result = ticketSearchRepository.search(query);
+		List<TicketDetailDto> content = ticketMapper.toDtoList(result.tickets(), ratingsFor(result.tickets()));
+		return PageDto.of(content, query.page(), query.size(), result.total());
+	}
+
 	@Override
 	@Transactional(readOnly = true)
 	public TicketDetailDto getTicketById(Long id) {
-		Ticket ticket = findTicket(id);
+		Ticket ticket = ticketAccess.readable(id, securityUtil.getCurrentUser());
 		return ticketMapper.toDto(ticket, ratingFor(id));
 	}
 
 	@Override
 	@Transactional
 	public TicketDetailDto updateTicket(Long id, FormTicketDto dto) {
-		Ticket ticket = findTicket(id);
+		Ticket ticket = ticketAccess.readable(id, securityUtil.getCurrentUser());
 
 		Project project = dto.getProjectId() != null
 				? projectRepository.findById(dto.getProjectId())
@@ -134,8 +152,9 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto updateStatus(Long id, String rawStatus) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
+		ticketAccess.requireStaff(caller, "change a ticket's status");
 		Status previous = ticket.getStatus();
 		Status next = parseStatus(rawStatus);
 
@@ -158,8 +177,9 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto assign(Long id, Long assigneeId) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
+		ticketAccess.requireStaff(caller, "assign tickets");
 		String previousAssignee = ticket.getAssignedTo() != null ? ticket.getAssignedTo().getUsername() : null;
 
 		if (assigneeId == null) {
@@ -188,8 +208,8 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto claim(Long id) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		if (ticket.getAssignedTo() != null) {
 			if (!ticket.getAssignedTo().getId().equals(caller.getId())) {
@@ -208,8 +228,8 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public TicketDetailDto reopen(Long id, ReopenTicketDto body) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		boolean isOwner = ticket.getCreatedBy() != null
 				&& ticket.getCreatedBy().getId().equals(caller.getId());
@@ -236,8 +256,8 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional
 	public FeedbackDto addFeedback(Long id, FeedbackCreateDto dto) {
-		Ticket ticket = findTicket(id);
 		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		if (ticket.getCreatedBy() == null || !ticket.getCreatedBy().getId().equals(caller.getId())) {
 			throw new AccessDeniedException("Only the ticket creator may rate the resolution");
@@ -272,9 +292,7 @@ public class TicketService implements TicketServiceInt {
 
 	@Transactional(readOnly = true)
 	public List<TicketEventDto> getEvents(Long id) {
-		if (!ticketRepository.existsById(id)) {
-			throw new EntityNotFoundException("Ticket " + id + " not found");
-		}
+		ticketAccess.readable(id, securityUtil.getCurrentUser());
 		return ticketEventRepository.findByTicketIdOrderByCreatedAtAscIdAsc(id)
 				.stream()
 				.map(ticketEventMapper::toDto)
@@ -284,13 +302,14 @@ public class TicketService implements TicketServiceInt {
 	@Override
 	@Transactional
 	public void deleteTicket(Long id, boolean hard) {
-		Ticket ticket = findTicket(id);
+		User caller = securityUtil.getCurrentUser();
+		Ticket ticket = ticketAccess.readable(id, caller);
 
 		if (hard) {
-			User caller = securityUtil.getCurrentUser();
 			if (caller.getRole() != Role.ADMIN) {
 				throw new AccessDeniedException("Only an ADMIN may hard-delete a ticket");
 			}
+			demoGuard.requireNotDemo(caller, "permanent deletion (archiving works)");
 			ticketFeedbackRepository.deleteByTicketId(id);
 			ticketEventRepository.deleteByTicketId(id);
 			ticketRepository.delete(ticket);
@@ -349,11 +368,6 @@ public class TicketService implements TicketServiceInt {
 				byPriority,
 				ticketRepository.countOpenForUser(currentUser),
 				last7Days);
-	}
-
-	private Ticket findTicket(Long id) {
-		return ticketRepository.findById(id)
-				.orElseThrow(() -> new EntityNotFoundException("Ticket " + id + " not found"));
 	}
 
 	private Integer ratingFor(Long ticketId) {

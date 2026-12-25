@@ -1,3 +1,4 @@
+import { PRIORITY_LABEL, STATUS_LABEL } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface PillStyle {
@@ -8,42 +9,47 @@ interface PillStyle {
 
 const STATUS_STYLES: Record<string, PillStyle> = {
   OPEN: {
-    label: "Open",
-    text: "bg-brand-soft text-[#1457be]",
+    label: STATUS_LABEL.OPEN,
+    text: "bg-brand-soft text-brand-ink",
     dot: "bg-brand",
   },
-  PENDING: {
-    label: "Pending",
-    text: "bg-warning-soft text-[#b54708]",
-    dot: "bg-warning",
-  },
   EXECUTED: {
-    label: "Executed",
-    text: "bg-teal-soft text-[#0f766e]",
+    label: STATUS_LABEL.EXECUTED,
+    text: "bg-teal-soft text-teal-ink",
     dot: "bg-teal",
   },
+  PENDING: {
+    label: STATUS_LABEL.PENDING,
+    text: "bg-sunken text-body",
+    dot: "bg-faint",
+  },
   FINISHED: {
-    label: "Finished",
-    text: "bg-success-soft text-[#087443]",
+    label: STATUS_LABEL.FINISHED,
+    text: "bg-success-soft text-success-ink",
     dot: "bg-success",
   },
 };
 
+/** Only High and Urgent get colour: they are the ones that change what you do next. */
 const PRIORITY_STYLES: Record<string, PillStyle> = {
-  LOW: { label: "Low", text: "bg-sunken text-body", dot: "bg-faint" },
+  LOW: {
+    label: PRIORITY_LABEL.LOW,
+    text: "border border-line text-faint",
+    dot: "bg-line-strong",
+  },
   MEDIUM: {
-    label: "Medium",
-    text: "bg-brand-soft text-[#1457be]",
-    dot: "bg-brand",
+    label: PRIORITY_LABEL.MEDIUM,
+    text: "border border-line text-body",
+    dot: "bg-faint",
   },
   HIGH: {
-    label: "High",
-    text: "bg-warning-soft text-[#b54708]",
+    label: PRIORITY_LABEL.HIGH,
+    text: "bg-warning-soft text-warning-ink",
     dot: "bg-warning",
   },
   URGENT: {
-    label: "Urgent",
-    text: "bg-danger-soft text-[#b42318]",
+    label: PRIORITY_LABEL.URGENT,
+    text: "bg-danger-soft text-danger-ink",
     dot: "bg-danger",
   },
 };
@@ -64,7 +70,7 @@ function Pill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-1 text-[11px] font-semibold leading-none",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 py-1 text-[12px] font-medium leading-none",
         style.text,
         className
       )}

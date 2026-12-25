@@ -22,12 +22,14 @@ import com.support_tickets.demo.dto.CommentDto;
 import com.support_tickets.demo.dto.FeedbackCreateDto;
 import com.support_tickets.demo.dto.FeedbackDto;
 import com.support_tickets.demo.dto.FormTicketDto;
+import com.support_tickets.demo.dto.PageDto;
 import com.support_tickets.demo.dto.ReopenTicketDto;
 import com.support_tickets.demo.dto.ReportsDto;
 import com.support_tickets.demo.dto.StatsDto;
 import com.support_tickets.demo.dto.StatusUpdateDto;
 import com.support_tickets.demo.dto.TicketDetailDto;
 import com.support_tickets.demo.dto.TicketEventDto;
+import com.support_tickets.demo.dto.TicketSearchRequest;
 import com.support_tickets.demo.service.CommentService;
 import com.support_tickets.demo.service.ReportsService;
 import com.support_tickets.demo.service.TicketService;
@@ -57,6 +59,7 @@ public class TicketController {
 	}
 
 	@GetMapping("/allTickets")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<List<TicketDetailDto>> getAllTickets() {
 		return ResponseEntity.ok(ticketService.getAllTickets());
 	}
@@ -71,7 +74,23 @@ public class TicketController {
 		return ResponseEntity.ok(ticketService.getMyQueue());
 	}
 
+	@GetMapping("/search")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
+	public ResponseEntity<PageDto<TicketDetailDto>> searchTickets(
+			@RequestParam(required = false) List<String> status,
+			@RequestParam(required = false) String priority,
+			@RequestParam(required = false) String q,
+			@RequestParam(required = false) String assignee,
+			@RequestParam(required = false) Long projectId,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size,
+			@RequestParam(defaultValue = "createdAt,desc") String sort) {
+		return ResponseEntity.ok(ticketService.searchTickets(
+				new TicketSearchRequest(status, priority, q, assignee, projectId, page, size, sort)));
+	}
+
 	@GetMapping("/stats")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<StatsDto> getStats() {
 		return ResponseEntity.ok(ticketService.getStats());
 	}
@@ -94,12 +113,14 @@ public class TicketController {
 	}
 
 	@PatchMapping("/{id}/status")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<TicketDetailDto> updateStatus(@PathVariable Long id,
 			@Valid @RequestBody StatusUpdateDto statusUpdate) {
 		return ResponseEntity.ok(ticketService.updateStatus(id, statusUpdate.getStatus()));
 	}
 
 	@PatchMapping("/{id}/assign")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<TicketDetailDto> assignTicket(@PathVariable Long id,
 			@RequestBody AssignTicketDto assignTicket) {
 		return ResponseEntity.ok(ticketService.assign(id, assignTicket.getAssigneeId()));

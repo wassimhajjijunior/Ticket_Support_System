@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -65,6 +66,15 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex,
 			HttpServletRequest request) {
 		return build(HttpStatus.UNAUTHORIZED, "Invalid username or password", request);
+	}
+
+	@ExceptionHandler(TooManyRequestsException.class)
+	public ResponseEntity<ApiErrorResponse> handleTooManyRequests(TooManyRequestsException ex,
+			HttpServletRequest request) {
+		ResponseEntity<ApiErrorResponse> response = build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request);
+		return ResponseEntity.status(response.getStatusCode())
+				.header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+				.body(response.getBody());
 	}
 
 	@ExceptionHandler(AccessDeniedException.class)

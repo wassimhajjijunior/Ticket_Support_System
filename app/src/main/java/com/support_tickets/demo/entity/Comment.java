@@ -1,5 +1,6 @@
 package com.support_tickets.demo.entity;
 
+import org.hibernate.annotations.TenantId;
 import lombok.*;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -16,7 +17,11 @@ public class Comment {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Lob
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private Long organizationId;
+
+	/** Plain TEXT, no @Lob: on PostgreSQL @Lob String becomes a large object (see V4). */
 	@Column(columnDefinition = "TEXT")
 	private String content;
 

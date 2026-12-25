@@ -9,6 +9,7 @@ type ControlProps = React.InputHTMLAttributes<HTMLInputElement> & {
   id?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean | "true" | "false";
+  "aria-required"?: boolean;
 };
 
 export interface FieldProps {
@@ -42,6 +43,7 @@ export function Field({
     ? React.cloneElement(children, {
         id,
         "aria-invalid": error ? true : undefined,
+        "aria-required": required ? true : undefined,
         "aria-describedby": descriptionId,
       })
     : children;

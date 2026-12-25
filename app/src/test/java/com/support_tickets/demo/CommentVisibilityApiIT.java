@@ -68,8 +68,7 @@ class CommentVisibilityApiIT extends ApiTestSupport {
 
 		mockMvc.perform(get("/ticket/" + ticketId + "/comments")
 						.header(HttpHeaders.AUTHORIZATION, bearer(otherUserToken)))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1));
+				.andExpect(status().isNotFound());
 
 		JsonNode agentView = json(mockMvc.perform(get("/ticket/" + ticketId + "/comments")
 						.header(HttpHeaders.AUTHORIZATION, bearer(agentToken)))

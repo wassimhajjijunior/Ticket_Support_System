@@ -13,11 +13,11 @@ const SIZES = {
 } as const;
 
 const PALETTE = [
-  "bg-brand-soft text-[#1457be]",
-  "bg-teal-soft text-[#0f766e]",
-  "bg-success-soft text-[#087443]",
-  "bg-warning-soft text-[#b54708]",
-  "bg-[#eef0fb] text-[#4a4db3]",
+  "bg-brand-soft text-brand-ink",
+  "bg-teal-soft text-teal-ink",
+  "bg-success-soft text-success-ink",
+  "bg-warning-soft text-warning-ink",
+  "bg-sunken text-ink-2",
 ];
 
 export interface AvatarProps {

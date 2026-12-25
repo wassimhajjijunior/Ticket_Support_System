@@ -18,7 +18,7 @@ api.interceptors.request.use((config) => {
   return Promise.reject(error);
 });
 
-// Clear stale credentials and send the user back to /login on an expired session.
+// An expired session inside the app returns to /login and comes back to the same page after.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -29,8 +29,10 @@ api.interceptors.response.use(
     ) {
       localStorage.removeItem("token");
       document.cookie = "token=; path=/; max-age=0; SameSite=Lax";
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+      const { pathname, search } = window.location;
+      if (pathname === "/app" || pathname.startsWith("/app/")) {
+        const from = encodeURIComponent(`${pathname}${search}`);
+        window.location.assign(`/login?from=${from}`);
       }
     }
     return Promise.reject(error);

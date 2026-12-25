@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/kit";
 import { formatNumber, parseDate, relativeTime } from "@/lib/format";
 import type { TicketDto } from "@/lib/types";
+import { ROUTES } from "@/lib/routes";
 
 export function RecentTickets({ tickets }: { tickets: TicketDto[] }) {
   const recent = [...tickets]
@@ -42,7 +43,7 @@ export function RecentTickets({ tickets }: { tickets: TicketDto[] }) {
           }
         />
         <Button asChild variant="ghost" size="sm">
-          <Link href="/AllTickets">
+          <Link href={ROUTES.tickets}>
             View all
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
@@ -56,7 +57,7 @@ export function RecentTickets({ tickets }: { tickets: TicketDto[] }) {
           description="When someone raises a ticket it will land here, ready to triage."
           action={
             <Button asChild size="sm">
-              <Link href="/AllTickets">Open the queue</Link>
+              <Link href={ROUTES.tickets}>Open the queue</Link>
             </Button>
           }
         />
