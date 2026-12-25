@@ -39,7 +39,7 @@ workspace behaves exactly like an id that does not exist (`404`), in paths and i
 |---|---|---|---|---|
 | GET | `/user/me` | yes | — | `UserDto` |
 | GET | `/user/all` | AGENT/ADMIN | — | `UserDto[]` |
-| GET | `/user/agents` | yes | — | `UserDto[]` where role = AGENT |
+| GET | `/user/agents` | AGENT/ADMIN | — | `UserDto[]` where role = AGENT |
 | GET | `/user/{username}` | AGENT/ADMIN, or self | — | `UserDto` (otherwise `403`) |
 | PUT | `/user/{id}` | owner or ADMIN | `{username,email,phone}` | `UserDto` |
 | POST | `/user/admin/createUser` | **ADMIN only** | `{username,email,password,role,phone}` | `UserDto` |

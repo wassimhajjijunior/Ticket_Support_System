@@ -43,7 +43,7 @@ class UserApiIT extends ApiTestSupport {
 	void agentsReturnsOnlyAgents() throws Exception {
 		String agentName = unique("agent");
 		createUserEntity(agentName, Role.AGENT);
-		String token = registerAndLogin();
+		String token = staffToken();
 
 		mockMvc.perform(get("/user/agents").header(HttpHeaders.AUTHORIZATION, bearer(token)))
 				.andExpect(status().isOk())

@@ -41,6 +41,7 @@ public class UserController {
 	}
 
 	@GetMapping("/agents")
+	@PreAuthorize("hasAnyRole('AGENT','ADMIN')")
 	public ResponseEntity<List<UserDto>> getAgents() {
 		return ResponseEntity.ok(userService.getAgents());
 	}

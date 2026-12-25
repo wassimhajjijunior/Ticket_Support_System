@@ -74,6 +74,7 @@ class TicketOwnershipIT extends ApiTestSupport {
 				get("/ticket/stats"),
 				get("/ticket/reports"),
 				get("/user/all"),
+				get("/user/agents"),
 				get("/user/" + alice),
 				patch("/ticket/" + aliceTicket + "/status").contentType(JSON).content("{\"status\":\"FINISHED\"}"),
 				patch("/ticket/" + aliceTicket + "/assign").contentType(JSON).content("{\"assigneeId\":null}"),
