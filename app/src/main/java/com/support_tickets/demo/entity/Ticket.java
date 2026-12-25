@@ -80,7 +80,9 @@ public class Ticket {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
-        updatedAt = LocalDateTime.now();
+        if (updatedAt == null) {
+            updatedAt = createdAt;
+        }
     }
 
     @PreUpdate

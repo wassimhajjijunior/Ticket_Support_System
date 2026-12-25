@@ -19,6 +19,7 @@ import com.support_tickets.demo.exception.DuplicateResourceException;
 import com.support_tickets.demo.exception.EntityNotFoundException;
 import com.support_tickets.demo.repository.OrganizationRepository;
 import com.support_tickets.demo.repository.UserRepository;
+import com.support_tickets.demo.livedemo.DemoGuard;
 import com.support_tickets.demo.security.AppUserPrincipal;
 import com.support_tickets.demo.security.JwtUtil;
 import com.support_tickets.demo.security.LoginRateLimiter;
@@ -39,6 +40,7 @@ public class AuthService {
 	private final JwtUtil jwtUtil;
 	private final SystemTenant systemTenant;
 	private final LoginRateLimiter loginRateLimiter;
+	private final DemoGuard demoGuard;
 
 	public AuthService(AuthenticationManager authenticationManager,
 			UserRepository userRepository,
@@ -47,7 +49,9 @@ public class AuthService {
 			PasswordEncoder passwordEncoder,
 			JwtUtil jwtUtil,
 			SystemTenant systemTenant,
-			LoginRateLimiter loginRateLimiter) {
+			LoginRateLimiter loginRateLimiter,
+			DemoGuard demoGuard) {
+		this.demoGuard = demoGuard;
 		this.authenticationManager = authenticationManager;
 		this.userRepository = userRepository;
 		this.organizationRepository = organizationRepository;
@@ -60,6 +64,7 @@ public class AuthService {
 
 	/** A customer joins an existing workspace through its portal link. */
 	public String register(UserRegisterDto userDto) {
+		demoGuard.requireNotDemoSignup(userDto.getOrgSlug());
 		systemTenant.run(() -> {
 			Organization organization = organizationRepository
 					.findBySlug(OrganizationService.normalizeSlugInput(userDto.getOrgSlug()))

@@ -76,6 +76,12 @@ class AuthFlowIT extends ApiTestSupport {
 				.andExpect(jsonPath("$").isArray());
 	}
 
+	@Test
+	void demoLoginDoesNotExistOutsideTheDemoProfile() throws Exception {
+		mockMvc.perform(post("/auth/demo").contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}"))
+				.andExpect(status().isNotFound());
+	}
+
 	private void register(String name) throws Exception {
 		Map<String, String> payload = new HashMap<>();
 		payload.put("username", name);

@@ -18,10 +18,12 @@ import com.support_tickets.demo.dto.DailyCountDto;
 import com.support_tickets.demo.dto.FeedbackCreateDto;
 import com.support_tickets.demo.dto.FeedbackDto;
 import com.support_tickets.demo.dto.FormTicketDto;
+import com.support_tickets.demo.dto.PageDto;
 import com.support_tickets.demo.dto.ReopenTicketDto;
 import com.support_tickets.demo.dto.StatsDto;
 import com.support_tickets.demo.dto.TicketDetailDto;
 import com.support_tickets.demo.dto.TicketEventDto;
+import com.support_tickets.demo.dto.TicketSearchRequest;
 import com.support_tickets.demo.entity.Priority;
 import com.support_tickets.demo.entity.Project;
 import com.support_tickets.demo.entity.Role;
@@ -38,9 +40,12 @@ import com.support_tickets.demo.mapper.TicketFormMapper;
 import com.support_tickets.demo.mapper.TicketMapper;
 import com.support_tickets.demo.repository.ProjectRepository;
 import com.support_tickets.demo.repository.TicketEventRepository;
+import com.support_tickets.demo.repository.TicketSearchQuery;
+import com.support_tickets.demo.repository.TicketSearchRepository;
 import com.support_tickets.demo.repository.TicketFeedbackRepository;
 import com.support_tickets.demo.repository.TicketRepository;
 import com.support_tickets.demo.repository.UserRepository;
+import com.support_tickets.demo.livedemo.DemoGuard;
 import com.support_tickets.demo.security.SecurityUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -64,6 +69,8 @@ public class TicketService implements TicketServiceInt {
 	private final TicketEventRepository ticketEventRepository;
 	private final TicketFeedbackRepository ticketFeedbackRepository;
 	private final TicketAccess ticketAccess;
+	private final DemoGuard demoGuard;
+	private final TicketSearchRepository ticketSearchRepository;
 
 	@Override
 	@Transactional
@@ -105,6 +112,16 @@ public class TicketService implements TicketServiceInt {
 		User currentUser = securityUtil.getCurrentUser();
 		List<Ticket> tickets = ticketRepository.findQueueFor(currentUser);
 		return ticketMapper.toDtoList(tickets, ratingsFor(tickets));
+	}
+
+	@Transactional(readOnly = true)
+	public PageDto<TicketDetailDto> searchTickets(TicketSearchRequest request) {
+		User caller = securityUtil.getCurrentUser();
+		ticketAccess.requireStaff(caller, "search the ticket queue");
+		TicketSearchQuery query = TicketSearchQuery.from(request, caller.getId());
+		TicketSearchRepository.Result result = ticketSearchRepository.search(query);
+		List<TicketDetailDto> content = ticketMapper.toDtoList(result.tickets(), ratingsFor(result.tickets()));
+		return PageDto.of(content, query.page(), query.size(), result.total());
 	}
 
 	@Override
@@ -292,6 +309,7 @@ public class TicketService implements TicketServiceInt {
 			if (caller.getRole() != Role.ADMIN) {
 				throw new AccessDeniedException("Only an ADMIN may hard-delete a ticket");
 			}
+			demoGuard.requireNotDemo(caller, "permanent deletion (archiving works)");
 			ticketFeedbackRepository.deleteByTicketId(id);
 			ticketEventRepository.deleteByTicketId(id);
 			ticketRepository.delete(ticket);

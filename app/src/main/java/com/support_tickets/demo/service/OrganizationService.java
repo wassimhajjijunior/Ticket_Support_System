@@ -21,10 +21,12 @@ import com.support_tickets.demo.security.SecurityUtil;
 public class OrganizationService {
 
 	public static final String DEFAULT_PROJECT_NAME = "General";
+	/** Workspace 1, created by V3. Hosts the live demo when the demo profile is on. */
+	public static final String DEMO_SLUG = "demo";
 
 	private static final int MAX_SLUG_LENGTH = 40;
 	private static final Set<String> RESERVED_SLUGS = Set.of(
-			"demo", "app", "api", "admin", "www", "login", "signup", "register", "p", "public",
+			DEMO_SLUG, "app", "api", "admin", "www", "login", "signup", "register", "p", "public",
 			"static", "healthz", "support", "relay");
 
 	private final OrganizationRepository organizationRepository;

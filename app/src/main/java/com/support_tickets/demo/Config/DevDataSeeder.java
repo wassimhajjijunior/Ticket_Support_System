@@ -22,6 +22,7 @@ import com.support_tickets.demo.repository.ProjectRepository;
 import com.support_tickets.demo.repository.SlaPolicyRepository;
 import com.support_tickets.demo.repository.UserRepository;
 import com.support_tickets.demo.security.SystemTenant;
+import com.support_tickets.demo.service.OrganizationService;
 import com.support_tickets.demo.service.SlaDefaults;
 
 /**
@@ -34,7 +35,7 @@ public class DevDataSeeder implements ApplicationRunner {
 
 	private static final Logger log = LoggerFactory.getLogger(DevDataSeeder.class);
 
-	public static final String ORG_SLUG = "demo";
+	public static final String ORG_SLUG = OrganizationService.DEMO_SLUG;
 	private static final String ORG_NAME = "Relay Demo";
 	private static final String ADMIN_USERNAME = "admin";
 	private static final List<String> AGENT_USERNAMES = List.of("agent1", "agent2");

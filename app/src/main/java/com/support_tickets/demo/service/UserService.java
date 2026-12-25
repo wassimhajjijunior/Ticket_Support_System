@@ -17,6 +17,7 @@ import com.support_tickets.demo.exception.EntityNotFoundException;
 import com.support_tickets.demo.mapper.UserMapper;
 import com.support_tickets.demo.repository.UserRepository;
 import com.support_tickets.demo.security.SecurityUtil;
+import com.support_tickets.demo.livedemo.DemoGuard;
 import com.support_tickets.demo.security.SystemTenant;
 
 @Service
@@ -27,13 +28,16 @@ public class UserService implements UserServiceInt {
 	private final PasswordEncoder passwordEncoder;
 	private final SecurityUtil securityUtil;
 	private final SystemTenant systemTenant;
+	private final DemoGuard demoGuard;
 
 	public UserService(UserRepository userRepository,
 			UserMapper userMapper,
 			PasswordEncoder passwordEncoder,
 			SecurityUtil securityUtil,
-			SystemTenant systemTenant) {
+			SystemTenant systemTenant,
+			DemoGuard demoGuard) {
 		this.systemTenant = systemTenant;
+		this.demoGuard = demoGuard;
 		this.userRepository = userRepository;
 		this.userMapper = userMapper;
 		this.passwordEncoder = passwordEncoder;
@@ -66,6 +70,7 @@ public class UserService implements UserServiceInt {
 	@Transactional
 	public UserDto updateUser(Long id, UserUpdateDto userDto) {
 		User caller = securityUtil.getCurrentUser();
+		demoGuard.requireNotDemo(caller, "editing accounts");
 		boolean admin = caller.getRole() == Role.ADMIN;
 
 		if (!admin && !caller.getId().equals(id)) {
@@ -100,6 +105,7 @@ public class UserService implements UserServiceInt {
 	@Override
 	@Transactional
 	public UserDto createUserByAdmin(CreateUserDto dto) {
+		demoGuard.requireNotDemo(securityUtil.getCurrentUser(), "creating accounts");
 		if (systemTenant.call(() -> userRepository.existsByUsername(dto.getUsername()))) {
 			throw new DuplicateResourceException("Username '" + dto.getUsername() + "' is already taken");
 		}
