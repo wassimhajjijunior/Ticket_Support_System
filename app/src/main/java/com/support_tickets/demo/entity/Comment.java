@@ -21,7 +21,7 @@ public class Comment {
 	@Column(name = "organization_id", nullable = false, updatable = false)
 	private Long organizationId;
 
-	@Lob
+	/** Plain TEXT, no @Lob: on PostgreSQL @Lob String becomes a large object (see V4). */
 	@Column(columnDefinition = "TEXT")
 	private String content;
 

@@ -27,7 +27,7 @@ public class Ticket {
 
 	private String title;
 
-	@Lob
+	/** Plain TEXT, no @Lob: on PostgreSQL @Lob String becomes a large object (see V4). */
 	@Column(columnDefinition = "TEXT")
 	private String description;
 

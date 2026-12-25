@@ -94,8 +94,7 @@ public class TicketSearchRepository {
 		String pattern = "%" + escapeLike(text.toLowerCase(Locale.ROOT)) + "%";
 		List<Predicate> alternatives = new ArrayList<>();
 		alternatives.add(cb.like(cb.lower(root.<String>get("title")), pattern, LIKE_ESCAPE));
-		// description is a @Lob (CLOB); Hibernate only accepts lower() on a string-typed expression.
-		alternatives.add(cb.like(cb.lower(root.get("description").as(String.class)), pattern, LIKE_ESCAPE));
+		alternatives.add(cb.like(cb.lower(root.<String>get("description")), pattern, LIKE_ESCAPE));
 		var number = TICKET_NUMBER.matcher(text);
 		if (number.matches()) {
 			alternatives.add(cb.equal(root.get("id"), Long.valueOf(number.group(1))));
