@@ -390,6 +390,53 @@ Behind CloudFront, the limiter sees the edge IP until M5 reads `CloudFront-Viewe
 Next: M2 — demo mode (`demo` profile, seeded workspace, `POST /auth/demo`, nightly reset) and
 paginated `GET /ticket/search`.
 
+## 2026-12-25 — v3 platform, M2: live demo + paginated search
+
+Done:
+- `SystemTenant.callAs(workspace)` (commit `7449285`): a job runs *as* one workspace, so the ORM
+  cannot reach another one.
+- `livedemo/` package, active with the `demo` profile:
+  - `DemoDataSeeder`: 10 fictional accounts and 40 tickets over 30 days, generated from a fixed
+    random seed, so every reset tells the same story relative to "now". Scripted moments per role:
+    an SLA at risk and a breach in demo.agent's queue, a resolved ticket waiting for
+    demo.customer's rating, a reopened ticket, a live conversation with an internal note.
+  - Nightly reset with three fences: it runs as the demo workspace, each delete names the
+    workspace, and it refuses to run if a non-demo account opened a ticket there. Users are
+    never deleted.
+  - `POST /auth/demo {role}`: the demo accounts have random passwords, so this is the only
+    way in, and it checks the account really belongs to the demo workspace.
+  - `DemoGuard` (only when `app.demo.enabled`): blocks account edits/creation, hard delete and
+    registering into the demo workspace.
+- `GET /ticket/search`: Criteria query with filters, paging and a stable `PageDto`. Priority
+  sorts by severity through a CASE expression (priority is stored as text, so alphabetical
+  order would put HIGH before URGENT).
+- `Ticket.prePersist` keeps a preset `updatedAt` (needed for backdated seed data; same result
+  for normal tickets).
+
+Verified:
+- `./mvnw -B -ntp clean verify` → BUILD SUCCESS, 10 unit + 85 IT (`DemoModeIT` 7,
+  `TicketSearchIT` 8, plus the `/auth/demo` 404 outside the demo profile).
+- Real PostgreSQL 16 smoke test (throwaway container, `SPRING_PROFILES_ACTIVE=demo`):
+  - "Live demo workspace seeded"; stats total 39, unassigned 2, OPEN 4 / EXECUTED 10 / FINISHED 25
+  - demo login works; `q=reset` finds the password-reset ticket
+  - priority sort returns URGENT → HIGH → MEDIUM → LOW; a customer calling search gets 403
+- Context startup is 23 s on today's machine on **both** this branch and the previous commit
+  (checked in a worktree), so the slower suite (2:50) is the machine, not M2.
+
+Surprised (both found only on real PostgreSQL, never by H2):
+1. **First boot crashed** with `uq_sla_policies_org_priority`: on a migrated database,
+   workspace 1 already holds the V2 SLA policies. Fixed: projects and policies are
+   find-or-create. Regression test
+   `DemoModeIT.firstBootOnAMigratedDatabaseReusesExistingPoliciesAndProjects`.
+2. **Pre-existing bug, open:** `@Lob` on `Ticket.description` and `Comment.content` makes
+   Hibernate store the text as PostgreSQL large objects. The column holds only the object id
+   (`16742`). The app reads it back fine, but SQL sees numbers: description search finds
+   nothing, reports and psql can't read the text, and deleted rows (including the nightly
+   demo reset) leave orphaned large objects behind. The fix needs a data migration, so it
+   waits for Wassim's decision.
+
+Next: decide the `@Lob` fix, then M3 (frontend: landing, sign-up, demo buttons, redesign).
+
 ## Failed approaches
 
 (none yet)

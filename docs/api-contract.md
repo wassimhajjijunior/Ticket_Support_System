@@ -10,6 +10,7 @@ Base URL: `http://localhost:8080`. All responses JSON. All protected routes need
 | POST | `/auth/signup-workspace` | — | `{companyName,username,email,password}` | `201 {token}` |
 | POST | `/auth/register` | — | `{username,email,password,phone,orgSlug}` | `200` plain text |
 | POST | `/auth/login` | — | `{username,password}` | `200 {token}` |
+| POST | `/auth/demo` | — | `{role: USER\|AGENT\|ADMIN}` | `200 {token}`, **demo profile only** (see Live demo) |
 
 - `signup-workspace` creates a workspace (slug derived from `companyName`), its first `ADMIN`,
   a project `General` and the 4 default SLA policies, and returns that admin's token.
@@ -87,6 +88,7 @@ ticket **does not exist** (`404`), so ids cannot be probed. Staff-only routes an
 | GET | `/ticket/allTickets` | AGENT/ADMIN | — | `TicketDto[]` |
 | GET | `/ticket/myTickets` | yes | — | `TicketDto[]` (created by me **or** assigned to me) |
 | GET | `/ticket/myQueue` | yes | — | `TicketDto[]` |
+| GET | `/ticket/search` | AGENT/ADMIN | query params, below | `Page<TicketDto>` |
 | GET | `/ticket/TicketDetails/{id}` | creator or staff | — | `TicketDto` |
 | POST | `/ticket/create` | yes | `{title,description,priority,projectId}` | `201 TicketDto` |
 | PUT | `/ticket/TicketUpdate/{id}` | creator or staff | `{title,description,priority,projectId}` | `200 TicketDto` |
@@ -102,6 +104,25 @@ ticket **does not exist** (`404`), so ids cannot be probed. Staff-only routes an
 - `priority` ∈ `LOW | MEDIUM | HIGH | URGENT` (normalise on the server; accept any case)
 - `create` auto-assigns the least-busy `AGENT` if one exists, otherwise leaves `assignedTo` null.
 - `create` returns the created ticket — **never null**.
+
+### `GET /ticket/search` (server-side queue)
+
+| Param | Values | Default |
+|---|---|---|
+| `status` | one or more, comma-separated: `OPEN,EXECUTED` | all |
+| `priority` | `LOW \| MEDIUM \| HIGH \| URGENT` (any case) | all |
+| `q` | case-insensitive text in title or description; `42` or `#42` also matches ticket 42; `%` and `_` are literal; max 200 chars | — |
+| `assignee` | `me` \| `none` \| a user id | anyone |
+| `projectId` | project id | all |
+| `page` | 0-based | `0` |
+| `size` | 1–100 | `20` |
+| `sort` | `createdAt \| updatedAt \| priority \| dueAt` + optional `,asc\|,desc`. `priority` sorts by severity (URGENT highest), `dueAt` is the resolution target | `createdAt,desc` |
+
+Archived tickets are never returned. Invalid values return `400`.
+**Known gap:** on PostgreSQL, `q` matches titles but not yet descriptions, because descriptions are
+stored as large objects (`@Lob`, see PROGRESS 2026-12-25).
+`Page<T>` = `{ content: T[], page, size, totalElements, totalPages }`. A page past the end
+returns `content: []` with the real `totalElements`.
 
 ## Comments
 
@@ -147,6 +168,24 @@ Plus one project, `Platform`. Override the passwords with env vars; never ship t
 `java -jar` is immediately usable. **A production deployment must set `SPRING_PROFILES_ACTIVE=prod`**,
 which disables the seeder.
 
+## Live demo (`demo` profile)
+
+Enabled with `SPRING_PROFILES_ACTIVE=<runtime profile>,demo` (e.g. `prod,demo`). Without it,
+`POST /auth/demo` is `404` and none of the rules below apply.
+
+- **Data:** workspace `demo` holds 10 fictional accounts (1 admin, 3 agents, 6 customers,
+  `@example.com`), 3 projects and 40 tickets spread over the last 30 days (one archived), with
+  comments, internal notes, events, SLA met/at risk/breached and ratings. Seeded on first boot,
+  restored every night (`DEMO_RESET_CRON`, default `0 0 3 * * *` UTC).
+- **Entry:** `POST /auth/demo {role}` returns a token for `demo.customer` (USER), `demo.agent`
+  or `demo.admin`. The accounts have random passwords, so `/auth/login` cannot be used for them.
+  `503` if the demo workspace is not ready.
+- **Guardrails** (`403`, message says to create your own workspace): editing or creating
+  accounts, permanent deletion (`?hard=true`; archiving works), `POST /auth/register` into `demo`.
+  Everything else (tickets, comments, assignment, status, SLA settings, archive) works and is reset nightly.
+- **Safety:** the reset never deletes users, only touches workspace `demo`, and refuses to run if
+  that workspace holds a ticket opened by a non-demo account (real data from before V3).
+
 ## Health & metrics
 
 | Path | Auth |
@@ -171,6 +210,7 @@ All 4xx/5xx return:
 | 404 | entity missing, in another workspace, or a ticket you may not see |
 | 409 | duplicate username or email |
 | 429 | too many failed logins; see `Retry-After` |
+| 503 | live demo not ready (`/auth/demo` only) |
 | 500 | unexpected (never leak a stack trace) |
 
 ## Frontend rules
