@@ -8,6 +8,7 @@ import type {
   FeedbackPayload,
   LoginResponse,
   OrgDto,
+  PageDto,
   PublicOrgDto,
   ProjectDto,
   RegisterPayload,
@@ -105,9 +106,50 @@ export async function updateUser(
   return data;
 }
 
+export interface CreateTeammatePayload {
+  username: string;
+  email: string;
+  password: string;
+  role: Extract<Role, "AGENT" | "ADMIN">;
+}
+
+/** ADMIN only. The new account joins the caller's workspace. */
+export async function createTeammate(payload: CreateTeammatePayload): Promise<UserDto> {
+  const { data } = await api.post<UserDto>("/user/admin/createUser", payload);
+  return data;
+}
+
 export async function fetchProjects(): Promise<ProjectDto[]> {
   const { data } = await api.get<ProjectDto[]>("/project/allProjects");
   return Array.isArray(data) ? data : [];
+}
+
+export interface TicketSearchParams {
+  q?: string;
+  status?: TicketDto["status"][];
+  priority?: TicketDto["priority"];
+  assignee?: "me" | "none" | number;
+  projectId?: number;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+/** Staff only: server-side filtering, sorting and paging (GET /ticket/search). */
+export async function searchTickets(params: TicketSearchParams): Promise<PageDto<TicketDto>> {
+  const { data } = await api.get<PageDto<TicketDto>>("/ticket/search", {
+    params: {
+      q: params.q || undefined,
+      status: params.status?.length ? params.status.join(",") : undefined,
+      priority: params.priority,
+      assignee: params.assignee,
+      projectId: params.projectId,
+      sort: params.sort,
+      page: params.page,
+      size: params.size,
+    },
+  });
+  return data;
 }
 
 export async function fetchMyTickets(): Promise<TicketDto[]> {

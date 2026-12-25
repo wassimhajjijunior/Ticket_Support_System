@@ -166,6 +166,14 @@ export interface OrgDto {
   portalPath: string;
 }
 
+export interface PageDto<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export interface PublicOrgDto {
   name: string;
   slug: string;
