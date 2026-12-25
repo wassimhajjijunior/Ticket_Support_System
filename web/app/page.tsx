@@ -1,11 +1,7 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { RoleLanding } from "@/components/landing/RoleLanding";
-
-export const metadata: Metadata = {
-  title: "Dashboard",
-};
+import { ROUTES } from "@/lib/routes";
 
 export default function Page() {
-  return <RoleLanding />;
+  redirect(ROUTES.app);
 }

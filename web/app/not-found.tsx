@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/kit";
+import { ROUTES } from "@/lib/routes";
 
 export default function NotFound() {
   return (
@@ -21,7 +22,7 @@ export default function NotFound() {
           dashboard and pick up the thread.
         </p>
         <Button asChild className="mt-6">
-          <Link href="/">
+          <Link href={ROUTES.app}>
             <ArrowLeft className="size-4" aria-hidden="true" />
             Back to dashboard
           </Link>

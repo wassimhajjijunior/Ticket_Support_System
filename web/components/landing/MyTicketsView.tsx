@@ -28,6 +28,8 @@ import { useCurrentUser } from "@/lib/current-user";
 import { formatNumber, parseDate, pluralize, relativeTime } from "@/lib/format";
 import type { CommentDto, TicketDto } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { ticketRoute } from "@/lib/routes";
+import { useNewTicketParam } from "@/lib/use-new-ticket-param";
 
 interface TicketActivity {
   ticket: TicketDto;
@@ -75,7 +77,7 @@ function TicketCard({
 }) {
   return (
     <Link
-      href={`/AllTickets/${ticket.id}`}
+      href={ticketRoute(ticket.id)}
       aria-label={`Open ticket #${ticket.id}: ${ticket.title}`}
       className="group block h-full rounded-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
@@ -137,6 +139,8 @@ function TicketCard({
 export function MyTicketsView() {
   const { user } = useCurrentUser();
   const [createOpen, setCreateOpen] = useState(false);
+  const openCreate = useCallback(() => setCreateOpen(true), []);
+  useNewTicketParam(openCreate);
 
   const load = useCallback(async (): Promise<MyTicketsData> => {
     const tickets = await fetchMyTickets();

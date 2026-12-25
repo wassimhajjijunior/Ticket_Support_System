@@ -13,7 +13,7 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
-  Trash2,
+  Archive,
   UserPlus,
 } from "lucide-react";
 
@@ -65,11 +65,12 @@ import { useApi } from "@/lib/use-api";
 
 import { EditTicketModal } from "./EditTicketModal";
 import { inlineErrorClass, selectClass, textareaClass } from "./form-styles";
+import { isStaff } from "@/components/layout/nav-items";
+import { ROUTES } from "@/lib/routes";
 
 interface DetailData {
   ticket: TicketDto;
   comments: CommentDto[];
-  agents: UserDto[];
   events: TicketEventDto[];
   timelineError: string | null;
 }
@@ -88,19 +89,32 @@ function DetailSkeleton() {
   );
 }
 
+interface BackLink {
+  href: string;
+  label: string;
+}
+
+function backLinkFor(staff: boolean): BackLink {
+  return staff
+    ? { href: ROUTES.tickets, label: "Back to tickets" }
+    : { href: ROUTES.app, label: "Back to my requests" };
+}
+
 function DetailError({
   message,
   onRetry,
+  back,
 }: {
   message: string;
   onRetry: () => void;
+  back: BackLink;
 }) {
   return (
     <div className="space-y-4">
       <Button asChild variant="ghost" size="sm">
-        <Link href="/AllTickets">
+        <Link href={back.href}>
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to queue
+          {back.label}
         </Link>
       </Button>
       <Card className="flex flex-col items-center px-6 py-14 text-center">
@@ -157,18 +171,15 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
           ),
         }));
 
-      const [nextTicket, nextComments, nextAgents, eventsResult] =
-        await Promise.all([
-          fetchTicket(ticketId),
-          fetchComments(ticketId),
-          fetchAgents(),
-          eventsTask,
-        ]);
+      const [nextTicket, nextComments, eventsResult] = await Promise.all([
+        fetchTicket(ticketId),
+        fetchComments(ticketId),
+        eventsTask,
+      ]);
 
       return {
         ticket: nextTicket,
         comments: nextComments,
-        agents: nextAgents,
         events: eventsResult.events,
         timelineError: eventsResult.error,
       };
@@ -184,19 +195,37 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
     if (!data) return;
     setTicket(data.ticket);
     setComments(data.comments);
-    setAgents(data.agents);
     setEvents(data.events);
     setTimelineError(data.timelineError);
   }, [data]);
 
   const currentTicket = ticket ?? data?.ticket ?? null;
-  const currentAgents = ticket ? agents : (data?.agents ?? []);
   const currentEvents = ticket ? events : (data?.events ?? []);
   const currentTimelineError = ticket
     ? timelineError
     : (data?.timelineError ?? timelineError);
 
-  const canInternal = user?.role === "AGENT" || user?.role === "ADMIN";
+  const canInternal = isStaff(user?.role);
+  const back = backLinkFor(canInternal);
+
+  useEffect(() => {
+    if (!canInternal) return;
+    let active = true;
+    fetchAgents()
+      .then((list) => {
+        if (active) setAgents(list);
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setActionError(
+            getApiErrorMessage(reason, "We couldn’t load the agent list.")
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [canInternal]);
 
   const visibleComments = useMemo(() => {
     const source = ticket ? comments : (data?.comments ?? []);
@@ -240,7 +269,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
   }
 
   if (error && !currentTicket) {
-    return <DetailError message={error} onRetry={refetch} />;
+    return <DetailError message={error} onRetry={refetch} back={back} />;
   }
 
   if (!currentTicket) {
@@ -248,6 +277,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
   }
 
   const isCreator = Boolean(user && user.id === currentTicket.createdById);
+  const canManage = canInternal || isCreator;
   const showClaim = !currentTicket.assignedToId && canInternal;
   const canReopen =
     currentTicket.status === "FINISHED" && (canInternal || isCreator);
@@ -334,11 +364,11 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
     try {
       await deleteTicket(currentTicket.id);
       setDeleteOpen(false);
-      router.push("/AllTickets");
+      router.push(back.href);
       router.refresh();
     } catch (reason: unknown) {
       setDeleteError(
-        getApiErrorMessage(reason, "We couldn't delete the ticket.")
+        getApiErrorMessage(reason, "We couldn't archive the ticket.")
       );
       setBusyAction(null);
     }
@@ -386,9 +416,9 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
   return (
     <div className="space-y-4">
       <Button asChild variant="ghost" size="sm">
-        <Link href="/AllTickets">
+        <Link href={back.href}>
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to queue
+          {back.label}
         </Link>
       </Button>
 
@@ -450,28 +480,33 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
                 )}
               </Button>
             ) : null}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setEditOpen(true)}
-            >
-              <Pencil className="size-4" aria-hidden="true" />
-              Edit
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteOpen(true);
-              }}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-              Delete
-            </Button>
+            {canManage ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <Pencil className="size-4" aria-hidden="true" />
+                  Edit
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteOpen(true);
+                  }}
+                >
+                  <Archive className="size-4" aria-hidden="true" />
+                  Archive
+                </Button>
+              </>
+            ) : null}
           </div>
         </div>
 
+        {canInternal ? (
         <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label
@@ -516,7 +551,7 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
               className={selectClass}
             >
               <option value="unassigned">Unassigned</option>
-              {currentAgents.map((agent) => (
+              {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
                   {agent.username}
                 </option>
@@ -524,6 +559,24 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
             </select>
           </div>
         </div>
+        ) : (
+          <dl className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
+            <div className="space-y-1">
+              <dt className="text-[12px] font-medium text-faint">Status</dt>
+              <dd className="text-[13px] font-medium text-ink">
+                {STATUS_LABEL[currentTicket.status]}
+              </dd>
+            </div>
+            <div className="space-y-1">
+              <dt className="text-[12px] font-medium text-faint">
+                Handled by
+              </dt>
+              <dd className="text-[13px] font-medium text-ink">
+                {currentTicket.assignedToName ?? "Waiting for an agent"}
+              </dd>
+            </div>
+          </dl>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-faint">
           <span>Created {longDate(currentTicket.createdAt)}</span>
@@ -775,8 +828,8 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
           setDeleteOpen(next);
           if (!next) setDeleteError(null);
         }}
-        title={`Remove ticket #${currentTicket.id}?`}
-        description="This removes the ticket from the queue and hides it from lists. Its activity is kept for the audit trail."
+        title={`Archive ticket #${currentTicket.id}?`}
+        description="Archiving hides the ticket from every list. Its conversation and activity trail are kept."
         footer={
           <>
             <Button
@@ -796,17 +849,17 @@ export function TicketDetailView({ ticketId }: { ticketId: number }) {
               {busyAction === "delete" ? (
                 <>
                   <Loader2 className="animate-spin" aria-hidden="true" />
-                  Removing…
+                  Archiving…
                 </>
               ) : (
-                "Remove ticket"
+                "Archive ticket"
               )}
             </Button>
           </>
         }
       >
         <p className="text-[13px] leading-relaxed text-body">
-          You&apos;re about to remove{" "}
+          You&apos;re about to archive{" "}
           <span className="font-semibold text-ink">
             {currentTicket.title}
           </span>{" "}

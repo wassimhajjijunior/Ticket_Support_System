@@ -6,11 +6,15 @@ import { LifeBuoy, Plus } from "lucide-react";
 
 import { BrandLockup } from "@/components/brand/Brand";
 import { Button } from "@/components/ui/kit";
+import { useCurrentUser } from "@/lib/current-user";
+import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS, isNavItemActive } from "./nav-items";
+import { isNavItemActive, navItemsFor, newTicketHref } from "./nav-items";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const { user } = useCurrentUser();
+  const navItems = navItemsFor(user?.role);
 
   return (
     <aside
@@ -19,7 +23,7 @@ export function AppSidebar() {
     >
       <div className="flex h-full flex-col rounded-card border border-line bg-surface p-3 shadow-soft">
         <Link
-          href="/"
+          href={ROUTES.app}
           className="flex items-center rounded-inner px-2 py-2 outline-none transition-colors hover:bg-sunken/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           aria-label="Relay home"
         >
@@ -31,7 +35,7 @@ export function AppSidebar() {
         </p>
 
         <nav aria-label="Primary" className="mt-2 flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = isNavItemActive(pathname, item.href);
             const Icon = item.icon;
             return (
@@ -78,7 +82,7 @@ export function AppSidebar() {
           </div>
 
           <Button asChild size="sm" className="w-full">
-            <Link href="/AllTickets">
+            <Link href={newTicketHref(user?.role)}>
               <Plus className="size-4" aria-hidden="true" />
               New ticket
             </Link>

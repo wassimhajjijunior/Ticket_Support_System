@@ -48,6 +48,8 @@ import {
 import { useApi } from "@/lib/use-api";
 
 import { CreateTicketModal } from "./CreateTicketModal";
+import { ticketRoute } from "@/lib/routes";
+import { useNewTicketParam } from "@/lib/use-new-ticket-param";
 
 type StatusFilter = "ALL" | TicketStatus;
 type PriorityFilter = "ALL" | TicketPriority;
@@ -173,6 +175,8 @@ export function TicketQueueView() {
   const [slaFilter, setSlaFilter] = useState<SlaFilter>("ALL");
   const [sort, setSort] = useState<SortOption>("newest");
   const [createOpen, setCreateOpen] = useState(false);
+  const openCreate = useCallback(() => setCreateOpen(true), []);
+  useNewTicketParam(openCreate);
 
   const tickets = useMemo(() => data ?? [], [data]);
 
@@ -263,7 +267,7 @@ export function TicketQueueView() {
   };
 
   const openTicket = (id: number) => {
-    router.push(`/AllTickets/${id}`);
+    router.push(ticketRoute(id));
   };
 
   const handleCreated = () => {
@@ -516,7 +520,7 @@ export function TicketQueueView() {
                   {filtered.map((ticket) => (
                     <li key={ticket.id}>
                       <Link
-                        href={`/AllTickets/${ticket.id}`}
+                        href={ticketRoute(ticket.id)}
                         className="block px-5 py-4 outline-none transition-colors hover:bg-sunken/50 focus-visible:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
                       >
                         <div className="flex items-start justify-between gap-3">

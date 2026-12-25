@@ -25,6 +25,7 @@ import { fetchAllTickets, fetchStats } from "@/lib/api";
 import { formatNumber, percent, pluralize, weekdayShort } from "@/lib/format";
 import type { DayStat, TicketDto, TicketStatsDto } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { ROUTES } from "@/lib/routes";
 
 interface DashboardData {
   stats: TicketStatsDto;
@@ -46,7 +47,7 @@ function DashboardHeader() {
         </p>
       </div>
       <Button asChild variant="secondary">
-        <Link href="/AllTickets">
+        <Link href={ROUTES.tickets}>
           Open tickets
           <ArrowUpRight className="size-4" aria-hidden="true" />
         </Link>
@@ -243,7 +244,7 @@ export default function DashboardView() {
                 variant="secondary"
                 className="border-transparent bg-white text-ink hover:bg-white/90 hover:text-ink"
               >
-                <Link href="/AllTickets">
+                <Link href={ROUTES.tickets}>
                   Open the queue
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                 </Link>

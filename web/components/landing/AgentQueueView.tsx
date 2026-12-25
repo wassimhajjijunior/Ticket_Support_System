@@ -46,6 +46,7 @@ import {
 } from "@/lib/format";
 import type { TicketDto } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
+import { ROUTES, ticketRoute } from "@/lib/routes";
 
 interface QueueData {
   queue: TicketDto[];
@@ -117,7 +118,7 @@ function QueueRow({ ticket }: { ticket: TicketDto }) {
     <TableRow className="hover:bg-transparent">
       <TableCell className="max-w-[340px] pl-4 lg:max-w-[440px]">
         <Link
-          href={`/AllTickets/${ticket.id}`}
+          href={ticketRoute(ticket.id)}
           className="group block rounded-field outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand">
@@ -147,7 +148,7 @@ function QueueRow({ ticket }: { ticket: TicketDto }) {
       <TableCell className="pr-4 text-right">
         <Button asChild variant="ghost" size="sm">
           <Link
-            href={`/AllTickets/${ticket.id}`}
+            href={ticketRoute(ticket.id)}
             aria-label={`Open ticket #${ticket.id}`}
           >
             Open
@@ -163,7 +164,7 @@ function QueueMobileRow({ ticket }: { ticket: TicketDto }) {
   return (
     <li className="px-5 py-4">
       <Link
-        href={`/AllTickets/${ticket.id}`}
+        href={ticketRoute(ticket.id)}
         className="block rounded-field outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <div className="flex items-start justify-between gap-3">
@@ -267,7 +268,7 @@ export function AgentQueueView() {
         }
         action={
           <Button asChild variant="secondary" size="sm">
-            <Link href="/AllTickets">
+            <Link href={ROUTES.tickets}>
               Full queue
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </Link>
@@ -402,7 +403,7 @@ export function AgentQueueView() {
                   >
                     <div className="min-w-0">
                       <Link
-                        href={`/AllTickets/${ticket.id}`}
+                        href={ticketRoute(ticket.id)}
                         className="block rounded-field text-[13px] font-semibold text-ink outline-none hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                       >
                         <span className="break-words">{ticket.title}</span>

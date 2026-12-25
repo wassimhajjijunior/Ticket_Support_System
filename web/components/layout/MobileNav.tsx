@@ -4,10 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS, isNavItemActive } from "./nav-items";
+import { useCurrentUser } from "@/lib/current-user";
+import { isNavItemActive, navItemsFor } from "./nav-items";
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { user } = useCurrentUser();
 
   return (
     <nav
@@ -15,7 +17,7 @@ export function MobileNav() {
       className="fixed inset-x-3 bottom-3 z-40 rounded-[20px] border border-line bg-surface/95 px-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 shadow-float backdrop-blur-md md:hidden"
     >
       <ul className="flex items-stretch">
-        {NAV_ITEMS.map((item) => {
+        {navItemsFor(user?.role).map((item) => {
           const active = isNavItemActive(pathname, item.href);
           const Icon = item.icon;
           return (

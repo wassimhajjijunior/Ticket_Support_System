@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 
@@ -13,6 +12,7 @@ import {
   loginRequest,
   persistSession,
 } from "@/lib/api";
+import { ROUTES, safeAppTarget } from "@/lib/routes";
 
 interface LoginValues {
   username: string;
@@ -28,14 +28,16 @@ function validate(values: LoginValues): LoginErrors {
   return errors;
 }
 
-function safeRedirectTarget(): string {
+/**
+ * A full page load, not router.replace: the client router can hold a cached
+ * redirect-to-login for the target from before the session existed.
+ */
+function enterWorkspace(): void {
   const from = new URLSearchParams(window.location.search).get("from");
-  if (from && from.startsWith("/") && !from.startsWith("//")) return from;
-  return "/";
+  window.location.replace(safeAppTarget(from));
 }
 
 export default function LoginPage() {
-  const router = useRouter();
 
   const [values, setValues] = useState<LoginValues>({
     username: "",
@@ -61,9 +63,9 @@ export default function LoginPage() {
       return;
     }
     if (hasSession()) {
-      router.replace(safeRedirectTarget());
+      enterWorkspace();
     }
-  }, [router]);
+  }, []);
 
   const updateField = (key: keyof LoginValues, value: string) => {
     const next = { ...values, [key]: value };
@@ -101,11 +103,9 @@ export default function LoginPage() {
         values.password
       );
       persistSession(token);
-      router.replace(safeRedirectTarget());
-      router.refresh();
+      enterWorkspace();
     } catch (reason: unknown) {
       setFormError(getApiErrorMessage(reason));
-    } finally {
       setSubmitting(false);
     }
   };
@@ -220,10 +220,11 @@ export default function LoginPage() {
       <p className="mt-6 text-center text-[13px] text-faint">
         New to Relay?{" "}
         <Link
-          href="/register"
+          href={ROUTES.signup}
+          prefetch={false}
           className="font-semibold text-brand outline-none transition-colors hover:text-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
-          Create an account
+          Create a workspace
         </Link>
       </p>
     </AuthShell>

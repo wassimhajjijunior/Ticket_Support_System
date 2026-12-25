@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bell,
@@ -24,10 +24,10 @@ import { clearSession } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
 import { greetingForHour } from "@/lib/format";
 import { pageTitleFor } from "./nav-items";
+import { ROUTES } from "@/lib/routes";
 
 export function Topbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const { user } = useCurrentUser();
   const [greeting, setGreeting] = useState("Welcome");
 
@@ -35,12 +35,11 @@ export function Topbar() {
     setGreeting(greetingForHour(new Date().getHours()));
   }, []);
 
-  const pageTitle = pageTitleFor(pathname);
+  const pageTitle = pageTitleFor(pathname, user?.role);
 
   const handleLogout = () => {
     clearSession();
-    router.replace("/login");
-    router.refresh();
+    window.location.assign(ROUTES.login);
   };
 
   return (
@@ -138,7 +137,7 @@ export function Topbar() {
             asChild
             className="cursor-pointer rounded-seg px-2.5 py-2 text-[13px] text-body focus:bg-sunken focus:text-ink"
           >
-            <Link href="/Settings">
+            <Link href={ROUTES.settings}>
               <Settings2 className="size-4" aria-hidden="true" />
               Settings
             </Link>
