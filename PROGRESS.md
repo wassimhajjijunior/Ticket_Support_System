@@ -437,6 +437,38 @@ Surprised (both found only on real PostgreSQL, never by H2):
 
 Next: decide the `@Lob` fix, then M3 (frontend: landing, sign-up, demo buttons, redesign).
 
+## 2026-12-25 — Large-object fix (V4), approved by Wassim (option A)
+
+Done:
+- `@Lob` removed from `Ticket.description` and `Comment.content`; they stay `TEXT` columns.
+- `V4__large_objects_to_text.sql` moves the text back into the columns and unlinks the
+  large objects. A value counts as a large-object id only if three things hold: it is all
+  digits, it fits in an oid (nested `CASE`, because PostgreSQL does not promise the order of
+  `AND`), and that large object exists.
+- Removed the search workaround (`.as(String.class)`); the description search is plain again.
+- `scripts/try-demo.ps1`: a hands-on walkthrough of the demo API with the expected result
+  printed on each line.
+
+Verified on PostgreSQL 16 (throwaway container), old build → new build:
+- Old build: 141 large objects, and all 40 descriptions and 98 comments stored as ids. One
+  extra object came from an update: Hibernate rewrites a `@Lob` as a *new* object on every
+  update, so the leak also happened on edits, not only on deletes.
+- Planted plain-text rows `'7'`, `'9999999999'`, `'123456789012'` and a sentence.
+- New build: `version "4 - large objects to text"` applied in 0.089 s.
+  - all text back, including `Hélène`, `Ça`, `🚀`
+  - the planted rows untouched
+  - 5 large objects left, exactly the orphans no row points to
+- After the upgrade: `q=Helene` finds ticket 6 through its description, and `q=MARCHE`
+  finds ticket 41. A new ticket and comment are stored as text, and the large-object
+  count stays at 5.
+- `./mvnw -B -ntp clean verify` → BUILD SUCCESS, 10 unit + 85 IT.
+
+Not done on purpose: the 5 leftover orphans (and any on your local database) are not
+deleted by V4. A migration should only delete what it can attribute. `vacuumlo` can clear
+them by hand if you want.
+
+Next: M3 (frontend: landing, sign-up, demo buttons, redesign).
+
 ## Failed approaches
 
 (none yet)

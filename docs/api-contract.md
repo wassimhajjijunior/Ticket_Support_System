@@ -119,8 +119,6 @@ ticket **does not exist** (`404`), so ids cannot be probed. Staff-only routes an
 | `sort` | `createdAt \| updatedAt \| priority \| dueAt` + optional `,asc\|,desc`. `priority` sorts by severity (URGENT highest), `dueAt` is the resolution target | `createdAt,desc` |
 
 Archived tickets are never returned. Invalid values return `400`.
-**Known gap:** on PostgreSQL, `q` matches titles but not yet descriptions, because descriptions are
-stored as large objects (`@Lob`, see PROGRESS 2026-12-25).
 `Page<T>` = `{ content: T[], page, size, totalElements, totalPages }`. A page past the end
 returns `content: []` with the real `totalElements`.
 
