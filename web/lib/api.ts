@@ -8,8 +8,10 @@ import type {
   FeedbackPayload,
   LoginResponse,
   OrgDto,
+  PublicOrgDto,
   ProjectDto,
   RegisterPayload,
+  Role,
   ReportsDto,
   ReopenTicketPayload,
   SlaPolicyDto,
@@ -36,6 +38,33 @@ export async function loginRequest(
 
 export async function registerRequest(payload: RegisterPayload): Promise<void> {
   await api.post("/auth/register", payload);
+}
+
+export interface SignupWorkspacePayload {
+  companyName: string;
+  username: string;
+  email: string;
+  password: string;
+}
+
+export async function signupWorkspace(
+  payload: SignupWorkspacePayload
+): Promise<LoginResponse> {
+  const { data } = await api.post<LoginResponse>("/auth/signup-workspace", payload);
+  return data;
+}
+
+/** Live demo only: the backend answers 404 when the demo profile is off. */
+export async function demoLogin(role: Role): Promise<LoginResponse> {
+  const { data } = await api.post<LoginResponse>("/auth/demo", { role });
+  return data;
+}
+
+export async function fetchPublicOrg(slug: string): Promise<PublicOrgDto> {
+  const { data } = await api.get<PublicOrgDto>(
+    `/public/org/${encodeURIComponent(slug)}`
+  );
+  return data;
 }
 
 export async function fetchStats(): Promise<TicketStatsDto> {
@@ -249,7 +278,8 @@ export function getApiErrorMessage(
     return "Those credentials don't match. Check your username and password.";
   }
   if (status === 403) {
-    return "You don't have permission to do that.";
+    const generic = !serverMessage || /^access denied$/i.test(serverMessage);
+    return generic ? "You don't have permission to do that." : serverMessage;
   }
   if (status === 409) {
     return "That username or email is already in use.";

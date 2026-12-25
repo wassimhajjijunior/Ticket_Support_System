@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
       { source: "/Clients", destination: "/app/people", permanent: true },
       { source: "/Agents", destination: "/app/agents", permanent: true },
       { source: "/Settings", destination: "/app/settings", permanent: true },
+      { source: "/register", destination: "/signup", permanent: false },
     ];
   },
   async rewrites() {

@@ -2,6 +2,7 @@
 
 import { UserProvider } from "@/lib/current-user";
 import { AppSidebar } from "./AppSidebar";
+import { DemoBar } from "./DemoBar";
 import { MobileNav } from "./MobileNav";
 import { Topbar } from "./Topbar";
 
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <AppSidebar />
 
         <div className="flex min-h-dvh min-w-0 flex-col">
+          <DemoBar />
           <Topbar />
           <main
             id="main-content"

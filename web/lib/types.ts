@@ -175,7 +175,8 @@ export interface RegisterPayload {
   username: string;
   email: string;
   password: string;
-  phone: string;
+  phone?: string;
+  orgSlug: string;
 }
 
 export interface CreateCommentPayload {

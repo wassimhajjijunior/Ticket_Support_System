@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 
 import { AuthShell } from "@/components/auth/AuthShell";
+import { PasswordField } from "@/components/auth/PasswordField";
 import { Button, Field, Input } from "@/components/ui/kit";
 import {
   getApiErrorMessage,
@@ -49,19 +50,12 @@ export default function LoginPage() {
   });
   const [errors, setErrors] = useState<LoginErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("registered") === "1") {
-      setNotice("Account created. Sign in to continue.");
-      return;
-    }
     if (hasSession()) {
       enterWorkspace();
     }
@@ -81,7 +75,6 @@ export default function LoginPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
-    setNotice(null);
 
     setTouched({ username: true, password: true });
     const nextErrors = validate(values);
@@ -123,18 +116,6 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {notice ? (
-        <div
-          role="status"
-          className="mt-5 flex items-start gap-2 rounded-field border border-success/20 bg-success-soft px-3.5 py-3 text-[12px] leading-snug text-success-ink"
-        >
-          <CheckCircle2
-            className="mt-px size-4 shrink-0"
-            aria-hidden="true"
-          />
-          {notice}
-        </div>
-      ) : null}
 
       {formError ? (
         <div
@@ -173,31 +154,15 @@ export default function LoginPage() {
           required
           error={touched.password ? errors.password : undefined}
         >
-          <div className="relative">
-            <Input
-              ref={passwordRef}
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              placeholder="Your password"
-              className="pr-11"
-              value={values.password}
-              onChange={(event) => updateField("password", event.target.value)}
-              onBlur={() => blurField("password")}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-faint outline-none transition-colors hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            >
-              {showPassword ? (
-                <EyeOff className="size-4" aria-hidden="true" />
-              ) : (
-                <Eye className="size-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
+          <PasswordField
+            ref={passwordRef}
+            name="password"
+            autoComplete="current-password"
+            placeholder="Your password"
+            value={values.password}
+            onChange={(event) => updateField("password", event.target.value)}
+            onBlur={() => blurField("password")}
+          />
         </Field>
 
         <Button

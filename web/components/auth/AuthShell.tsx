@@ -49,7 +49,7 @@ export function AuthShell({
           </svg>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-16 -top-16 size-56 rounded-full bg-teal/30 blur-3xl"
+            className="pointer-events-none absolute -left-16 -top-16 size-56 rounded-full bg-white/10 blur-3xl"
           />
 
           <Link
@@ -64,7 +64,7 @@ export function AuthShell({
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/65">
               {eyebrow}
             </p>
-            <h1 className="mt-3 max-w-md font-display text-[28px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[34px] lg:text-[40px]">
+            <h1 className="mt-3 max-w-md font-serif text-[34px] font-normal leading-[1.02] tracking-[-0.01em] sm:text-[42px] lg:text-[48px]">
               {headline}
             </h1>
             <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-white/75 sm:text-sm">
