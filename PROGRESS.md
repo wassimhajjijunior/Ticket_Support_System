@@ -505,6 +505,39 @@ pass yet.
 
 Next: M4 — the 30 browser checks become the Playwright suite in `web/e2e/` and a CI job.
 
+## 2026-12-26 — M4 quality gates: e2e in CI, hard Trivy gate
+
+Done (branch `feat/v3-platform`):
+- `59974e9`: 16 Playwright tests in `web/e2e/` (`npm run test:e2e`). Data-writing tests create
+  their own workspace through the public API; a global setup waits for `/api/auth/demo`.
+- CI job `e2e`: `docker compose up --build --wait` with the demo profile → Playwright (Chromium)
+  → Trivy CRITICAL gate on both freshly built images → report, traces and container logs uploaded
+  on failure → `down -v`.
+- CD: the CRITICAL gate is hard (`continue-on-error` removed).
+- `.trivyignore`: CVE-2026-59313 accepted by Wassim (option "accept, keep gate hard"); header
+  corrected (the gate fails on *fixable* CRITICAL findings); every entry names the feature it needs.
+- Book ch02 §11.
+
+Found by the new gates (fixed):
+- `bc2ec56`: the web image served the **dashboard at `/`**. Cause: `WORKDIR /app` + the `app/app/`
+  route folder; `next build` on Linux compiled `/` from the dashboard route. Build moved to
+  `/srv/web`. Every other check was green.
+- `76b87e7`: CRITICAL in npm's `cross-spawn` inside the base image; npm/npx/corepack/yarn removed
+  from the web runtime stage.
+
+Verified:
+- 16/16 e2e tests against the compose stack, three runs (25 s, 25.9 s, 51.8 s after the image change).
+- `forbidOnly`: a stray `test.only` exits 1 in CI mode.
+- Trivy 0.76.2 locally, same flags as CI: `relay-api` and `relay-web` gate exit 0.
+- `actionlint` 1.7.7: `ci.yml` and `cd.yml` clean.
+
+UNVERIFIED: the `e2e` job has not run on GitHub yet; its first run is the next pull request.
+
+Found on the way: a reused local database volume from before V3 made the demo workspace hold
+the old dev data ("already has data, kept as is"). CI and AWS start empty, so they are fine.
+
+Next: M5 — AWS with Terraform (bootstrap, env, deploy workflow, runbook).
+
 ## Failed approaches
 
 (none yet)

@@ -2,7 +2,8 @@
 
 > **Status:** ✅ running and green.
 > CI #32 and CD #7 succeeded on `main`. Both images are published to GHCR and were pulled back to verify.
-> The security gate is currently **advisory** (see §6) while a small CVE backlog is cleared.
+> Since M4 (2026-12-26) the CRITICAL gate is **hard** in CD and also runs on every pull request
+> (§11). Three spring-webmvc CVEs with no 6.2.x fix are accepted in `.trivyignore`, each with a reason.
 
 ---
 
@@ -327,3 +328,134 @@ something you would defend in a review.
 
 Still not done: branch protection (required checks), image signing, and a deploy job. Those belong with
 the Kubernetes and GitOps work.
+
+---
+
+## 11. Browser tests on the real stack (M4)
+
+> **Status:** ✅ 16 Playwright tests pass locally against the production containers (25 s,
+> twice in a row). The CI job is written and `actionlint` is clean; its first run on GitHub
+> happens with the next pull request.
+
+### What changed
+
+A third CI job, **`e2e`**, starts the whole product the way a user meets it (PostgreSQL + the
+Spring Boot image + the Next.js image, built from the pull request with `docker compose`) and
+drives it with a real browser. The same job scans both freshly built images with Trivy, so a
+vulnerable image fails the pull request **before** it reaches `main`. In CD the CRITICAL gate is
+no longer advisory.
+
+### Why it exists: the bug nothing else saw
+
+On the first local run the suite failed on the landing page. The container served the
+**dashboard shell at `/`**, with no landing content. Every other check was green: types, lint,
+`next build` on Windows, 85 backend integration tests.
+
+| Check | Saw the bug? | Why not |
+|---|---|---|
+| `tsc`, ESLint | no | the code was correct |
+| `next build` on the laptop | no | different path on Windows |
+| Backend ITs | no | they never render a page |
+| **Playwright against the compose stack** | **yes** | it uses the image people would actually run |
+
+Cause: the web Dockerfile built in `WORKDIR /app`. Since M3 the app also has a route folder
+named `app` (`app/app/page.tsx` is `/app`). With the project itself at `/app`, `next build` on
+Linux compiled `/` from the dashboard route; both pages came out at ~130 B. Moving the build to
+`/srv/web` fixed it (`/` is the landing again, `/app` is titled "Dashboard · Relay"). The images
+CD had published were older than the `/app` route, so nothing shipped broken.
+
+### The decisions
+
+| Question | Options | Chosen | Trade-off accepted |
+|---|---|---|---|
+| What do the tests run against? | `next dev` + `java -jar` / **the compose stack built from the PR** | compose stack | slower (images build in CI), but it tests the artefacts CD ships |
+| How are tests isolated? | reset the DB between tests / **each test creates its own workspace through the public API** | own workspace | needs multi-tenancy (we have it); the shared demo workspace is only read or lightly written |
+| Which browsers? | Chromium, Firefox, WebKit / **Chromium only** | Chromium | one engine; locally the same tests run in Edge via `E2E_BROWSER_CHANNEL=msedge`, no browser download |
+| Flaky-test policy | no retries / **1 retry in CI, 0 locally** | 1 in CI | a test that passes only on retry is reported as *flaky* in the report, not hidden |
+| Where does the security gate run? | only in CD / **on the PR images and in CD** | both | a few minutes per PR; a CVE is found before merge |
+
+### How it works
+
+```text
+docker compose up -d --build --wait     # db + api + web, healthchecks green, demo profile on
+npm ci && npx playwright install --with-deps chromium
+npx playwright test                     # globalSetup polls POST /api/auth/demo until it answers 200
+trivy (relay-api, relay-web)            # CRITICAL, fixed-only, .trivyignore — exit 1 fails the PR
+on failure: HTML report + traces + `docker compose logs` uploaded as the `e2e-report` artefact
+always: docker compose down -v
+```
+
+- `web/e2e/support.ts` → `createWorkspace()` signs a company up, creates an agent with the admin
+  token and registers a customer through the portal endpoint. Every data-writing test gets its
+  own tenant: no ordering between tests, no cleanup, and the suite proves tenancy on every run.
+- The ticket round trip checks the internal note twice: in the page **and** in the JSON the API
+  returns to the customer. The UI hiding it is not the protection; the API not sending it is.
+- `forbidOnly` in CI: a forgotten `test.only` fails the build instead of silently skipping tests.
+
+### Do it yourself
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "dev,demo"
+docker compose -f docker/docker-compose.yml up -d --build --wait
+cd web
+$env:E2E_BROWSER_CHANNEL = "msedge"     # or: npx playwright install chromium
+npm run test:e2e                         # 16 passed
+npx playwright show-report               # only when run with CI=1 (HTML reporter)
+```
+
+Lesson from the first local run: a **reused database volume** keeps old data. This laptop's
+volume dated from before workspaces existed; V3 moved that data into the `demo` workspace, and
+the demo seeder logged *"Live demo workspace already has data, kept as is"*. So the demo
+customer had no tickets. CI starts from an empty database. Tests that need data create it.
+
+### Break it
+
+| Do this | Expected |
+|---|---|
+| Put `WORKDIR /app` back in `docker/Dockerfile.web`, rebuild `web` | `a visitor tries the live demo…` fails: the "Enter as agent" button is not on `/` |
+| Add `test.only` to any test and push | CI fails immediately (`forbidOnly`) |
+| Start the API without the `demo` profile | global setup fails after 3 minutes with *"POST /api/auth/demo answered HTTP 404"* and the command to fix it |
+
+### Interview practice
+
+**"Your unit and integration tests were green. Why add slow browser tests?"**
+- *One-liner:* They test what users run (the built images behind the proxy), not the code in isolation.
+- *Detail:* On their first run they caught a container-only bug: the image served the dashboard at `/`. Types, lint, a local build and 85 ITs had all passed.
+- *Trap:* "Then why not only e2e?" Because they are slow and imprecise. The 85 ITs pin the API rules exactly; 16 e2e tests cover the journeys that cross layers.
+
+**"How do you keep e2e tests independent without resetting the database?"**
+- *One-liner:* Each test signs up its own workspace through the public API.
+- *Detail:* Tenancy isolates the data, so tests can run in any order and never clean up.
+- *Trap:* "Doesn't the database grow forever?" In CI the stack is destroyed (`down -v`) after every run.
+
+### The gate is hard now: what turning it on found
+
+Before removing `continue-on-error`, both images were scanned locally with the same settings as
+CI (Trivy 0.76.2, CRITICAL, fixable only, our `.trivyignore`). The gate would have failed twice:
+
+| Image | Finding | What we did |
+|---|---|---|
+| `relay-web` | CRITICAL in `cross-spawn` 7.0.6, inside the **npm that ships with `node:22-alpine`** (not our dependencies) | removed npm, npx, corepack and yarn from the runtime stage; it only runs `node server.js` |
+| `relay-api` | CVE-2026-59313, SSE stream corruption in spring-webmvc 6.2.19; only fixed in Spring 7.0.9 (Boot 4) | accepted in `.trivyignore`: Relay has no SSE and no functional endpoints (searched the code) |
+
+After both changes: `relay-api` and `relay-web` gate exit **0**, and the 16 e2e tests still pass on
+the slimmer web image.
+
+Two lessons worth saying out loud:
+- **Scan what you ship, not what you wrote.** The web CVE was in a tool the base image carries
+  but the app never runs. Removing unused software beats suppressing its findings.
+- **An ignore entry is a decision, not a mute button.** Each entry names the feature the CVE
+  needs, how we checked it is absent, and when to look again (2027-01-31, or as soon as someone
+  adds SSE for live ticket updates).
+
+The first local scan also failed for a boring reason: *"context deadline exceeded"*. Trivy
+downloads a separate 1.5 GB Java database the first time it sees `.jar` files, and the slow
+download used up its default 5-minute analysis timeout. Rerunning with the databases cached
+took seconds. In CI the runner's network is fast enough that this is not an issue.
+
+### Numbers to remember (M4)
+
+- **16** e2e tests, **25 s** against local containers, **0** flaky across two runs.
+- **1** real bug found on the first run that **4** other kinds of checks missed.
+- Global setup waits up to **180 s** for the stack; CI job timeout **30 min**.
+- Trivy gate: **0** fixable CRITICAL in either image; **3** accepted spring-webmvc CVEs (fix only in Boot 4).
