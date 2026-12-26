@@ -34,11 +34,14 @@ Each chapter ends with **Numbers to remember** — the handful of figures you sh
 |---|---|---|
 | 01 | Docker & Compose — packaging the API, the web app and the database | ✅ written & verified |
 | 02 | CI/CD — GitHub Actions, Trivy, GHCR | ✅ written & verified (gate advisory) |
-| 03 | Terraform + LocalStack — infrastructure as code | ⬜ |
-| 04 | Kubernetes & Helm — running it properly | ⬜ |
-| 05 | Observability — metrics, logs, SLOs, alerting | ⬜ |
-| 06 | GitOps — Argo CD, drift, secrets | ⬜ |
-| 07 | Hardening — auth, secrets, supply chain | ⬜ |
+| 03 | Authorization and multi-tenancy — IDOR, `@TenantId`, rate limiting | ✅ written & verified |
+| 04 | The product — landing, live demo, workspaces, role-aware app, design system | ✅ written & verified |
+| 05 | AWS with Terraform — ECS Fargate, RDS, ALB, CloudFront, on demand | ⬜ |
+| 06 | Continuous deployment — OIDC, ECR, task definitions, rollback | ⬜ |
+| 07 | Observability — structured logs, metrics, dashboards, alarms | ⬜ |
+
+Kubernetes/Helm and GitOps were in the first outline; v3 runs on ECS instead (the reasoning
+goes in chapter 05), so they are out of scope for now.
 
 ---
 

@@ -1,6 +1,12 @@
 export type TicketStatus = "PENDING" | "OPEN" | "EXECUTED" | "FINISHED";
 export type TicketPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 export type Role = "ADMIN" | "AGENT" | "USER";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  ADMIN: "Admin",
+  AGENT: "Agent",
+  USER: "Customer",
+};
 export type SlaState = "ON_TRACK" | "AT_RISK" | "BREACHED" | "MET";
 export type CommentVisibility = "PUBLIC" | "INTERNAL";
 export type TicketEventType =

@@ -469,6 +469,42 @@ them by hand if you want.
 
 Next: M3 (frontend: landing, sign-up, demo buttons, redesign).
 
+## 2026-12-26 — M3 frontend: landing, live demo, workspaces, role-aware app
+
+Done (branch `feat/v3-platform`):
+- M3a `e949e4a`: the app moved under `/app/*` with 308 redirects from the old URLs; navigation
+  and ticket controls depend on the role; login lands in the app with a full page load (fixes
+  the "stuck on /login" bug caused by a prefetched redirect). `f131b52`: `/user/agents` is
+  staff-only.
+- M3b `2e959df`: design tokens with dark mode (no flash, no library), IBM Plex + Instrument
+  Serif, new app shell, status labels Open / In progress / Waiting / Resolved, `sonner` toasts.
+- M3c `f10b742`: landing page at `/`, live demo as Customer / Agent / Admin with a role-switch
+  bar, `/signup` creates a workspace, `/p/{slug}` customer portal.
+- M3d `f27285f`…`2b2b82b`: `/healthz`; SLA shown per role (customers see none; resolved
+  tickets read "Target met" / "Resolved late"); queue on `/ticket/search` with the state in the
+  URL; admins add teammates; two-column ticket page with a "More" menu and toasts; calm admin
+  dashboard whose numbers link to the matching queue.
+- M3e: `book/chapters/04-product-and-frontend.md`; book chapter table now follows the plan.
+
+Verified:
+- `npx tsc --noEmit` and `npm run lint` clean; `npm run build` green (12 routes).
+- 30 Playwright checks in Edge pass: 14 demo / sign-up / portal / deep-link / redirect flows and
+  16 ticket-page and dashboard checks (internal note hidden from the customer, toasts, Ctrl+Enter,
+  "Unassigned" card count = queue count).
+- Screenshots in light and dark at 1440 / 1024 / 390 px: 0 px horizontal overflow.
+- Contrast of every text/background token pair ≥ 4.5:1 in both themes (lowest 4.58:1).
+
+Found on the way:
+- The admin dashboard's "Open" count left out *In progress* tickets. Fixed.
+- CORS through the Next.js proxy: the browser's `Origin` is forwarded, so
+  `CORS_ALLOWED_ORIGINS` must list the address people type. M5 must set it to the CloudFront URL.
+
+Tech debt noted for M7: token in `localStorage`; `/auth/demo` not rate limited; Google fonts
+fetched at build time; the dashboard counts breaches from the full ticket list; no screen-reader
+pass yet.
+
+Next: M4 — the 30 browser checks become the Playwright suite in `web/e2e/` and a CI job.
+
 ## Failed approaches
 
 (none yet)
