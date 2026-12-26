@@ -20,6 +20,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -33,6 +34,12 @@ jobs:
             frontend:
               - 'web/**'
               - 'docker/Dockerfile.web'
+              - '.github/workflows/ci.yml'
+            e2e:
+              - 'app/**'
+              - 'web/**'
+              - 'docker/**'
+              - '.trivyignore'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -103,3 +110,85 @@ jobs:
         env:
           API_ORIGIN: http://api:8080
           NEXT_TELEMETRY_DISABLED: '1'
+
+  e2e:
+    name: End-to-end · Playwright on the full stack
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: docker/docker-compose.yml
+      # the demo profile seeds the shared demo workspace and enables POST /auth/demo
+      SPRING_PROFILES_ACTIVE: dev,demo
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start db + api + web (built from this commit)
+        id: stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install test dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Run end-to-end tests
+        working-directory: web
+        env:
+          E2E_BASE_URL: http://localhost:3000
+        run: npx playwright test
+
+      # Same gate as CD, but on the pull request, before anything reaches main.
+      - name: Gate API image on CRITICAL vulnerabilities
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: relay-api:latest
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          vuln-type: os,library
+          severity: CRITICAL
+
+      - name: Gate web image on CRITICAL vulnerabilities
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: relay-web:latest
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          vuln-type: os,library
+          severity: CRITICAL
+
+      - name: Save container logs
+        if: failure()
+        run: docker compose logs --no-color --timestamps > compose-logs.txt
+
+      - name: Upload Playwright report and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+            compose-logs.txt
+          retention-days: 7
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

@@ -4,16 +4,20 @@
 # Build context: web/    (see docker/docker-compose.yml)
 # ---------------------------------------------------------------------------
 
+# Not /app on purpose: the web app has a route folder named "app" (app/app/...),
+# and with the project itself at /app, `next build` on Linux compiled the landing
+# page (/) from the dashboard route. A neutral path keeps the two apart.
+
 # ---------- 1. deps ----------
 FROM node:22-alpine AS deps
-WORKDIR /app
+WORKDIR /srv/web
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci
 
 # ---------- 2. build ----------
 FROM node:22-alpine AS build
-WORKDIR /app
+WORKDIR /srv/web
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # next.config rewrites are compiled into routes-manifest.json at BUILD time,
@@ -21,25 +25,30 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ARG API_ORIGIN=http://api:8080
 ENV API_ORIGIN=$API_ORIGIN
 
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /srv/web/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
 # ---------- 3. runtime ----------
 FROM node:22-alpine AS runtime
-WORKDIR /app
+WORKDIR /srv/web
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs nextjs
+# The runtime only executes `node server.js`. The package managers bundled with the
+# base image (npm, npx, corepack, yarn) are never used here, but their own
+# dependencies show up in image scans (e.g. a CRITICAL in npm's cross-spawn).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs nextjs
 
 # standalone output ships its own server.js but NOT static assets or public/
-COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=build --chown=nextjs:nodejs /app/public ./public
+COPY --from=build --chown=nextjs:nodejs /srv/web/.next/standalone ./
+COPY --from=build --chown=nextjs:nodejs /srv/web/.next/static ./.next/static
+COPY --from=build --chown=nextjs:nodejs /srv/web/public ./public
 
 USER nextjs
 

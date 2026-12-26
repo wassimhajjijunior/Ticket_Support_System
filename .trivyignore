@@ -1,15 +1,24 @@
 # Trivy suppressions — each entry needs a reason and a review date.
 #
-# We still fail the pipeline on unfixed CRITICAL/HIGH findings. Entries here are
-# explicitly accepted risks, not a way to silence the scanner.
+# The gate (CI on every PR, CD on main) fails on CRITICAL findings that have a fixed
+# version somewhere (--ignore-unfixed). Entries here are explicitly accepted risks for
+# findings whose only fix is a major upgrade, not a way to silence the scanner.
 #
 # Review before 2027-01-31.
 
-# spring-webmvc 6.2.x (shipped by Spring Boot 3.5.16)
-#   Trivy lists 7.0.9 as the only fixed version — there is no 6.2.x fix, so these
-#   cannot be cleared without a Spring Boot 4 major upgrade.
-#   Exposure here is limited: the app serves JSON APIs only, no JSP/EL views, and
-#   the endpoint is not internet-facing in the current deployment.
-#   ACTION: revisit when Spring Boot 4.x is adopted.
+# spring-webmvc 6.2.19 (shipped by Spring Boot 3.5.16)
+#   The only fixed version is Spring Framework 7.0.9; there is no 6.2.x fix, so these
+#   cannot be cleared without the Spring Boot 4 major upgrade.
+#   Each needs a feature Relay does not use. Checked on 2026-12-26 by searching
+#   app/src/main/java for SseEmitter, ServerSentEvent, text/event-stream,
+#   RouterFunction, ServerResponse and XsltView: no matches. The API serves JSON
+#   from @RestController classes only.
+#   ACTION: revisit when Spring Boot 4.x is adopted, and re-check if SSE or
+#   functional endpoints are ever added (e.g. for live ticket updates).
+
+# RCE via XsltView with a "/**" view mapping — no XSLT views.
 CVE-2026-47884
+# SSE stream corruption with view fragments — no SSE, no view fragments.
 CVE-2026-47890
+# SSE stream corruption in functional endpoints — no SSE, no RouterFunction.
+CVE-2026-59313
