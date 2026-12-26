@@ -17,10 +17,10 @@ import {
 import { Avatar } from "@/components/ui/kit";
 import { clearSession } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
+import { ROLE_LABEL } from "@/lib/types";
 import { ROUTES } from "@/lib/routes";
 import { isStaff, pageTitleFor } from "./nav-items";
 
-const ROLE_LABEL = { ADMIN: "Admin", AGENT: "Agent", USER: "Customer" } as const;
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

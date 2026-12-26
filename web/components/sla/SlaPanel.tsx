@@ -110,13 +110,13 @@ export function SlaPanel({ ticket }: { ticket: TicketDto }) {
   const reopened = ticket.reopenedCount ?? 0;
 
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-4 sm:p-5">
       <SectionHeader
         title="Service level"
-        description="Response and resolution targets from the ticket’s priority at creation."
+        description="Targets set by the ticket’s priority."
       />
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid gap-3">
         <Target
           label="First response"
           icon={MessageSquareReply}
